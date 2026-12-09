@@ -57,6 +57,27 @@ In `examples/compare_star_200gev.py`, we compare `spectralhydro` directly agains
 
 ---
 
+## 4. Two-Particle $(\Delta\eta, \Delta\phi)$ Soft-Particle Ridge ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$)
+
+![2D Two-Particle Soft-Particle Ridge vs Harder Bulk Hadrons](docs/figures/soft_ridge_deta_dphi.png)
+
+In `examples/study_soft_ridge_eos_responses.py` (`src/spectralhydro/ridge_and_responses.py`), we compute the full 2D two-particle $(\Delta\eta, \Delta\phi)$ Ridge correlation surface $C(\Delta\eta, \Delta\phi)$ and longitudinal harmonic correlators $V_{n\Delta}(\Delta\eta)$ in `20–30%` $\mathrm{Au+Au}$ at $\sqrt{s_{NN}} = 200\ \mathrm{GeV}$ under the Lattice QCD Crossover EoS:
+- **Single-Pass $\mathcal{O}(1)$-VRAM Adjoint Harmonic Projection**: Expanding $d^2N_{\mathrm{ch}}/(d\eta_p\,d\phi_p)$ in azimuthal Fourier harmonics ($m = 0,\dots,4$) across $N_\eta = 9$ pseudorapidity bins ($K = 81$ linear functionals) and accumulating the FDT thermal noise integral on the fly inside the reverse-time `jax.vjp` scan (`adjoint_fdt_covariance_and_g0`) cuts adjoint VRAM by **$\sim 70\times$** and reconstructs the entire 2D Ridge surface in **`~12 s`** per $p_T$ window on one RTX 3060 GPU.
+- **Two-Component Soft-Ridge Anatomy (Panels a, c)**: For **softer charged hadrons** ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$, $dN_{\mathrm{ch}}/d\eta = 111.2$), the near-side Ridge decomposes into a long-range **Initial Longitudinal Flux-Tube Plateau** ($10^3 C_{\mathrm{init}}(0,0) = 1.03$, retaining $0.93$ at $|\Delta\eta| = 3.0$) collimated around $\Delta\phi = 0$ by transverse radial flow, topped by a short-range **In-Medium Hydrodynamic FDT Thermal Peak** ($10^3 C_{\mathrm{hydro}}(0,0) = 0.32$, $|\Delta\eta| \lesssim 1.2$) with an away-side ($\Delta\phi = \pi$) momentum-conservation recoil.
+- **Softer vs. Harder Azimuthal Collimation & Flow Harmonics (Panels b, d)**: Because radial-flow Doppler beaming scales with $(u_\perp p_T/T)\cos(\phi_p-\phi_u)$, softer particles form a **broader near-side azimuthal Ridge** (**$\mathrm{FWHM}_{\Delta\phi} = 1.86\ \mathrm{rad}$**, $v_2\{2\} = 0.0109$, purely fluctuation-driven $v_3\{2\} = 0.0023$) compared to harder bulk hadrons ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$, **$\mathrm{FWHM}_{\Delta\phi} = 1.59\ \mathrm{rad}$**, $v_2\{2\} = 0.0480$, $v_3\{2\} = 0.0243$), while switching from Conformal $c_s^2 = 1/3$ to the Lattice QCD Crossover EoS suppresses the near-side Soft Ridge peak by **$2.8\times$**.
+
+---
+
+## 5. QCD Crossover Equation of State & Hydrodynamic Linear Responses
+
+![QCD Crossover Equation of State and Hydrodynamic Linear Responses](docs/figures/eos_and_hydro_responses.png)
+
+`TransportEOS.lattice_qcd()` and `TransportEOS.soft_critical_qcd()` implement an analytically integrable QCD crossover Equation of State satisfying exact thermodynamic consistency $T(\epsilon)\,ds/d\epsilon \equiv 1$ and $c_s^2(\epsilon) = dp/d\epsilon$ to **`< 1e-15`**, capturing the low-$T$ HRG limit ($c_s^2 \to 0.202$), a HotQCD-like softest point **$c_{s,\min}^2 = 0.142$ at $T_c = 155.0\ \mathrm{MeV}$**, and a trace-anomaly peak **$(\epsilon - 3p)/T^4 = 6.57$ at $T = 187.8\ \mathrm{MeV}$** (Panels a, b):
+1. **Retarded Green's Function Sound-Horizon Contraction (Panels c, d)**: 3D real-space retarded propagators $G_{\epsilon\epsilon}(\Delta x, 0, \Delta\eta_s; \tau_f, \tau_0)$ show causal sound-horizon contraction from **`3.46 fm`** (Conformal) $\to$ **`2.87 fm`** (Lattice QCD Crossover) $\to$ **`2.56 fm`** (Softened Critical $c_{s,\min}^2 = 0.081$).
+2. **3+1D Initial-State Adjoint Sensitivity Maps & Response Coefficients (Panels e, f)**: Backward 3+1D GPU adjoints directly reveal the spatial Fréchet response kernels $g_{[p_T],\epsilon}(\tau_0, x, y, 0) = \delta([p_T]/\langle p_T\rangle)/\delta\epsilon(\tau_0, x, y, 0)$ and quadrupole $g_{v_2,\epsilon}(\tau_0, x, y, 0) = \delta v_2/\delta\epsilon(\tau_0, x, y, 0)$, while demonstrating a **$30\%$ monotonic reduction** in elliptic linear response $\kappa_2 = v_2/\varepsilon_2$ (**`0.086 -> 0.072 -> 0.060`**) and dynamical $\sigma_{[p_T]}/\langle p_T\rangle$ (**`1.78% -> 1.52% -> 1.48%`**) as the EoS softens across the crossover.
+
+---
+
 ## Architecture & Mathematical Method
 
 ```mermaid
@@ -86,7 +107,7 @@ See [`paper/MANUSCRIPT.md`](paper/MANUSCRIPT.md) and [`paper/main.tex`](paper/ma
 # Install dependencies (including jax[cuda12] and matplotlib) into .venv
 uv sync
 
-# Run the 6-test physics, cross-validation, & energy-conservation test suite
+# Run the 7-test physics, cross-validation, EoS thermodynamics, & energy-conservation suite
 uv run pytest -v
 
 # Reproduce FD/FEM speedup & 3+1D energy-conservation figure
@@ -97,6 +118,9 @@ MPLCONFIGDIR=/tmp/mpl uv run python examples/study_pt_fluctuations.py
 
 # Reproduce 9-centrality STAR 200 GeV Au+Au comparison figure
 MPLCONFIGDIR=/tmp/mpl uv run python examples/compare_star_200gev.py
+
+# Reproduce 2D Soft-Particle (Delta eta, Delta phi) Ridge & QCD Crossover EoS response figures
+MPLCONFIGDIR=/tmp/mpl uv run python examples/study_soft_ridge_eos_responses.py
 ```
 
 ### Repository Layout
@@ -114,18 +138,20 @@ spectralhydro/
 ├── docs/figures/               # Generated PNG figures & JSON quantitative summaries
 ├── src/spectralhydro/
 │   ├── __init__.py             # Public API exports
-│   ├── eos.py                  # Differentiable EOS & 2nd-order IS transport coefficients
+│   ├── eos.py                  # Differentiable conformal & Lattice QCD crossover EOS + IS transport
 │   ├── basis.py                # 5-component LRF traceless basis, Lorentz boosts, R(phi_k)
 │   ├── bjorken_background.py   # Sub-stepped RK4 viscous Bjorken background trajectory
 │   ├── bjorken_spectral.py     # Exact 7x7 + 3x3 Magnus/Van Loan propagator, Lyapunov & 3D cuFFT
 │   ├── inhomogeneous.py        # 3+1D nonlinear Milne solver, ETD2RK, jvp/vjp & randomized SVD
 │   ├── pt_fluctuations.py      # Cooper-Frye [p_T](y) weights, Fourier & 3+1D adjoint correlators
-│   └── star_auau.py            # Woods-Saxon Optical Glauber & STAR 200 GeV acceptance module
+│   ├── star_auau.py            # Woods-Saxon Optical Glauber & STAR 200 GeV acceptance module
+│   └── ridge_and_responses.py  # O(1)-VRAM Soft Ridge (Delta eta, Delta phi) & EoS linear responses
 ├── tests/
-│   └── test_spectralhydro.py   # 6-test verification suite (FDT, Magnus-vs-jvp, [p_T], conservation)
+│   └── test_spectralhydro.py   # 7-test verification suite (FDT, Magnus-vs-jvp, EoS, Soft Ridge, conservation)
 └── examples/
     ├── benchmark_gpu.py                        # Raw GPU kernel timing benchmark
     ├── benchmark_methods_and_conservation.py   # Spectral vs FD/FEM speedup & energy conservation
     ├── study_pt_fluctuations.py                # Bjorken & 3+1D fireball [p_T] fluctuation study
-    └── compare_star_200gev.py                  # 9-centrality STAR 200 GeV Au+Au comparison
+    ├── compare_star_200gev.py                  # 9-centrality STAR 200 GeV Au+Au comparison
+    └── study_soft_ridge_eos_responses.py       # 2D Soft Ridge, QCD crossover EoS & linear responses
 ```

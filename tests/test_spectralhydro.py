@@ -31,6 +31,10 @@ from spectralhydro import (
     build_3d_pt_fluctuation_weights,
     inhomogeneous_pt_covariance_matrix,
     pointwise_noise_coupling_and_variance,
+    adjoint_fdt_covariance_and_g0,
+    compute_two_particle_ridge_deta_dphi,
+    linearized_adjoint_trajectory_batch,
+    optical_glauber_auau_3d,
 )
 from spectralhydro.inhomogeneous import stress_energy_tetrad_point
 
@@ -312,5 +316,68 @@ def test_milne_energy_momentum_and_noise_conservation():
     # Verify 2nd-order ETD2RK conservation convergence (~4x reduction when doubling steps)
     assert errs[1] < 5e-4
     assert errs[0] / errs[1] > 3.3
+
+
+def test_lattice_qcd_eos_thermodynamics_and_soft_ridge():
+    """Verify exact d(eps) = T ds thermodynamics on QCD crossover EoS and single-pass Soft Ridge adjoint."""
+    eos_lqcd = TransportEOS.lattice_qcd()
+    eos_crit = TransportEOS.soft_critical_qcd()
+
+    eps_grid = jnp.geomspace(0.05, 300.0, 128)
+    for eos in (eos_lqcd, eos_crit):
+        cs2_analytic = eos.cs2(eps_grid)
+        cs2_autodiff = jax.vmap(jax.grad(eos.pressure))(eps_grid)
+        tds_deps = eos.temperature(eps_grid) * jax.vmap(jax.grad(eos.entropy_density))(eps_grid)
+        assert jnp.allclose(cs2_analytic, cs2_autodiff, atol=1e-13)
+        assert jnp.allclose(tds_deps, 1.0, atol=1e-12)
+
+    cs2_lqcd = eos_lqcd.cs2(eps_grid)
+    cs2_crit = eos_crit.cs2(eps_grid)
+    min_idx = int(jnp.argmin(cs2_lqcd))
+    T_min_mev = float(eos_lqcd.temperature(eps_grid[min_idx])) * 197.32698
+    assert 0.13 < float(cs2_lqcd[min_idx]) < 0.16
+    assert 145.0 < T_min_mev < 165.0
+    assert float(cs2_lqcd[0]) > 0.19 and float(cs2_lqcd[-1]) > 0.32
+    assert jnp.all(cs2_crit < cs2_lqcd)
+
+    # Verify O(1)-VRAM single-pass adjoint_fdt_covariance_and_g0 matches 2-pass reference to machine precision
+    eos_3d = TransportEOS.lattice_qcd(eps_reg=0.25)
+    grid = (10, 10, 8)
+    box = (22.0, 22.0, 10.0)
+    gl = optical_glauber_auau_3d(7.0, grid, box, kappa_eps=60.0, eps_floor=0.35, dtype=jnp.float64)
+    taus = jnp.linspace(0.6, 1.8, 17, dtype=jnp.float64)
+    bg = evolve_nonlinear_background(
+        eos_3d, gl.phi_init, taus, box, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.10
+    )
+
+    key = jax.random.PRNGKey(123)
+    w_test = jax.random.normal(key, (3, *grid, 10), dtype=jnp.float64)
+    cov_single, g0_single = adjoint_fdt_covariance_and_g0(
+        eos_3d, bg, taus, w_test, box, T_noise_cut=0.72, use_two_thirds_dealias=False, hypervisc_strength=0.10
+    )
+    cov_ref = inhomogeneous_pt_covariance_matrix(
+        eos_3d, bg, taus, w_test, box, T_noise_cut=0.72, use_two_thirds_dealias=False, hypervisc_strength=0.10
+    )
+    g_traj_ref = linearized_adjoint_trajectory_batch(
+        eos_3d, bg, taus, w_test, box, use_two_thirds_dealias=False, hypervisc_strength=0.10
+    )
+    assert jnp.allclose(cov_single, cov_ref, rtol=1e-11, atol=1e-12)
+    assert jnp.allclose(g0_single, g_traj_ref[0], rtol=1e-11, atol=1e-12)
+
+    # Verify Soft (0.15-0.50 GeV/c) vs Harder (0.50-2.0 GeV/c) 2D Ridge structure
+    ridge_soft = compute_two_particle_ridge_deta_dphi(
+        eos_3d, bg, taus, gl, box, pt_window_gev=(0.15, 0.50), etap_max=1.5, n_etap_bins=5, m_max=3, T_freezeout_cut=0.72, hypervisc_strength=0.10
+    )
+    ridge_hard = compute_two_particle_ridge_deta_dphi(
+        eos_3d, bg, taus, gl, box, pt_window_gev=(0.50, 2.00), etap_max=1.5, n_etap_bins=5, m_max=3, T_freezeout_cut=0.72, hypervisc_strength=0.10
+    )
+    dphi = ridge_soft["dphi_grid"]
+    idx0 = int(jnp.argmin(jnp.abs(dphi - 0.0)))
+    idx90 = int(jnp.argmin(jnp.abs(dphi - 0.5 * jnp.pi)))
+    mid_deta = len(ridge_soft["deta_grid"]) // 2
+    assert ridge_soft["C_fluc_2d"][mid_deta, idx0] > ridge_soft["C_fluc_2d"][mid_deta, idx90]
+    assert ridge_hard["v2_rms_mid"] > ridge_soft["v2_rms_mid"] > 0.0
+    assert ridge_hard["v3_rms_mid"] > ridge_soft["v3_rms_mid"] > 0.0
+
 
 

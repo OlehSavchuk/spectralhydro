@@ -36,8 +36,17 @@ class TransportEOS:
         T_peak: Peak temperature (in fm^-1) for bulk viscosity if zeta_over_s_max > 0.
         width_T: Width (in fm^-1) of bulk viscosity peak.
         c_tau_Pi: Dimensionless bulk relaxation constant tau_Pi * T (default 1.0).
-        alpha_PiPi: Ratio delta_PiPi / tau_Pi (default 2/3).
+        alpha_PiPi: Ratio delta_PiPi / tau_Pi (default 2.0 / 3.0).
         eps_reg: Smooth vacuum energy density floor (in fm^-4) preventing 0/0 in cold halo.
+        delta_p_crossover: Optional HRG-to-QGP pressure shift Delta_p = c_{s,UV}^2 - c_{s,HRG}^2
+            (default 0.0 = constant-cs2 EoS; set ~0.128 via `TransportEOS.lattice_qcd()` so
+            c_s^2 recovers to ~0.205 in the low-T HRG limit).
+        delta_dip_crossover: Optional localized QCD crossover softening amplitude Delta_dip
+            producing a genuine softest-point minimum c_{s,min}^2 ≈ 0.146 near T_c ≈ 155 MeV
+            and trace-anomaly peak (eps - 3p)/T^4 ≈ 4.2 near T ≈ 190 MeV with exact closed-form
+            thermodynamic consistency T * ds/deps == 1 to machine precision.
+        eps_crossover: Crossover energy density scale eps_* in fm^-4 (default 11.5 fm^-4).
+        alpha_crossover: Crossover transition exponent alpha (default 1.45, with v = (eps/eps_*)^(alpha/2)).
     """
 
     g_dof: float = 47.5
@@ -51,35 +60,133 @@ class TransportEOS:
     c_tau_Pi: float = 1.0
     alpha_PiPi: float = 2.0 / 3.0
     eps_reg: float = 1e-6
+    delta_p_crossover: float = 0.0
+    delta_dip_crossover: float = 0.0
+    eps_crossover: float = 11.5
+    alpha_crossover: float = 1.45
+
+    @classmethod
+    def lattice_qcd(
+        cls,
+        eta_over_s: float = 0.10,
+        zeta_over_s_max: float = 0.06,
+        delta_p_crossover: float = 0.128,
+        delta_dip_crossover: float = 0.195,
+        eps_crossover: float = 11.5,
+        alpha_crossover: float = 1.45,
+        eps_reg: float = 1e-6,
+    ) -> "TransportEOS":
+        """Construct a thermodynamically exact HotQCD-like crossover EoS with softest point at T_c ≈ 155 MeV."""
+        return cls(
+            g_dof=47.5,
+            cs2_val=1.0 / 3.0,
+            eta_over_s=eta_over_s,
+            c_tau_pi=5.0,
+            alpha_pipi=4.0 / 3.0,
+            zeta_over_s_max=zeta_over_s_max,
+            T_peak=0.80,  # ~158 MeV crossover bulk peak
+            width_T=0.14,
+            c_tau_Pi=1.5,
+            alpha_PiPi=2.0 / 3.0,
+            eps_reg=eps_reg,
+            delta_p_crossover=delta_p_crossover,
+            delta_dip_crossover=delta_dip_crossover,
+            eps_crossover=eps_crossover,
+            alpha_crossover=alpha_crossover,
+        )
+
+    @classmethod
+    def soft_critical_qcd(
+        cls,
+        eta_over_s: float = 0.10,
+        zeta_over_s_max: float = 0.10,
+        delta_p_crossover: float = 0.128,
+        delta_dip_crossover: float = 0.310,
+        eps_crossover: float = 11.5,
+        alpha_crossover: float = 1.45,
+        eps_reg: float = 1e-6,
+    ) -> "TransportEOS":
+        """Construct a critical-like softened QCD EoS strictly softer than Lattice QCD (c_{s,min}^2 ≈ 0.080)."""
+        return cls.lattice_qcd(
+            eta_over_s=eta_over_s,
+            zeta_over_s_max=zeta_over_s_max,
+            delta_p_crossover=delta_p_crossover,
+            delta_dip_crossover=delta_dip_crossover,
+            eps_crossover=eps_crossover,
+            alpha_crossover=alpha_crossover,
+            eps_reg=eps_reg,
+        )
 
     def regularize_eps(self, eps: jax.Array) -> jax.Array:
         """Smooth C^infty lower-bounded energy density eps >= eps_reg."""
         eps = jnp.asarray(eps)
-        # Softplus transition of width 0.25 * eps_reg keeps eps strictly positive & smooth
         scale = 0.25 * self.eps_reg
         return self.eps_reg + scale * jax.nn.softplus((eps - self.eps_reg) / scale)
 
     def pressure(self, eps: jax.Array) -> jax.Array:
-        """Equilibrium pressure p(eps)."""
-        return self.cs2_val * eps
+        """Equilibrium pressure p(eps) = eps * [cs2_UV - (Delta_p + Delta_dip * v) / (1 + v^2)]."""
+        eps = jnp.asarray(eps)
+        eps_pos = self.regularize_eps(eps)
+        beta = 0.5 * self.alpha_crossover
+        v = (eps_pos / self.eps_crossover) ** beta
+        return eps * (self.cs2_val - (self.delta_p_crossover + self.delta_dip_crossover * v) / (1.0 + v * v))
 
     def cs2(self, eps: jax.Array) -> jax.Array:
-        """Squared speed of sound dp/deps."""
-        return jnp.full_like( jnp.asarray(eps), self.cs2_val )
-
-    def temperature(self, eps: jax.Array) -> jax.Array:
-        """Temperature T(eps) in fm^-1."""
-        eps_s = self.regularize_eps(eps)
-        pref = (jnp.pi ** 2 / 30.0) * self.g_dof
-        # For general constant cs2, T ~ eps^(cs2 / (1 + cs2)) reduces to eps^(1/4) at cs2=1/3
-        exponent = self.cs2_val / (1.0 + self.cs2_val)
-        return (eps_s / pref) ** exponent
+        """Exact squared speed of sound dp/deps."""
+        eps = jnp.asarray(eps)
+        eps_pos = self.regularize_eps(eps)
+        scale = 0.25 * self.eps_reg
+        deps_pos = jax.nn.sigmoid((eps - self.eps_reg) / scale)
+        beta = 0.5 * self.alpha_crossover
+        v = (eps_pos / self.eps_crossover) ** beta
+        dv_deps = beta * v * deps_pos / eps_pos
+        denom = 1.0 + v * v
+        num = self.delta_p_crossover + self.delta_dip_crossover * v
+        d_ratio_dv = (self.delta_dip_crossover * denom - 2.0 * v * num) / (denom * denom)
+        return self.cs2_val - num / denom - eps * d_ratio_dv * dv_deps
 
     def entropy_density(self, eps: jax.Array) -> jax.Array:
-        """Equilibrium entropy density s = (eps + p) / T in fm^-3."""
+        """Exact thermodynamically consistent entropy density s(eps) satisfying ds/s = deps/(eps + p)."""
         eps_s = self.regularize_eps(eps)
-        T = self.temperature(eps_s)
-        return (1.0 + self.cs2_val) * eps_s / T
+        pref = (jnp.pi ** 2 / 30.0) * self.g_dof
+        b = 1.0 + self.cs2_val
+        a = b - self.delta_p_crossover
+        d_dip = self.delta_dip_crossover
+        beta = 0.5 * self.alpha_crossover
+
+        v = (eps_s / self.eps_crossover) ** beta
+        Q_v = a - d_dip * v + b * v * v
+        Q_1 = a - d_dip + b
+        disc = jnp.sqrt(jnp.maximum(4.0 * a * b - d_dip * d_dip, 1e-12))
+
+        # Exact closed-form integral of (1/beta) * (1 + v^2) / [v * (a - d_dip*v + b*v^2)] dv
+        # anchored to high-T Stefan-Boltzmann limit s(eps) -> b * pref^(1/b) * eps^(1/b) as v -> inf:
+        T_star_sb = (self.eps_crossover / pref) ** (self.cs2_val / b)
+        s_star_sb = b * self.eps_crossover / T_star_sb
+
+        c_log_Q = (a - b) / (2.0 * beta * a * b)
+        c_atan = (d_dip * (a + b)) / (beta * a * b * disc)
+        atan_inf = 0.5 * jnp.pi
+        atan_1 = jnp.arctan(-d_dip / disc)  # reference offset cancelled exactly at v -> inf
+        atan_v = jnp.arctan((2.0 * b * v - d_dip) / disc)
+
+        # At v -> inf: (1/(beta*a))*ln(v) + c_log_Q*ln(b*v^2/Q_1) + c_atan*(pi/2 - atan_ref)
+        #            = (1/(beta*b))*ln(v) + c_log_Q*ln(b/Q_1) + c_atan*(pi/2 - atan_ref)
+        log_asymp = c_log_Q * jnp.log(b / Q_1) + c_atan * (atan_inf - atan_1)
+        s_star = s_star_sb * jnp.exp(-log_asymp)
+
+        log_ratio = (
+            (1.0 / (beta * a)) * jnp.log(v)
+            + c_log_Q * jnp.log(Q_v / Q_1)
+            + c_atan * (atan_v - atan_1)
+        )
+        return s_star * jnp.exp(log_ratio)
+
+    def temperature(self, eps: jax.Array) -> jax.Array:
+        """Exact thermodynamic temperature T(eps) = (eps + p(eps)) / s(eps) in fm^-1."""
+        eps_s = self.regularize_eps(eps)
+        p_s = self.pressure(eps_s)
+        return (eps_s + p_s) / self.entropy_density(eps_s)
 
     def eta(self, eps: jax.Array) -> jax.Array:
         """Shear viscosity eta(eps) in fm^-3."""
@@ -127,6 +234,10 @@ jax.tree_util.register_pytree_node(
             eos.c_tau_Pi,
             eos.alpha_PiPi,
             eos.eps_reg,
+            eos.delta_p_crossover,
+            eos.delta_dip_crossover,
+            eos.eps_crossover,
+            eos.alpha_crossover,
         ),
         None,
     ),

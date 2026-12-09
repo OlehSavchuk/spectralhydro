@@ -66,3 +66,29 @@ Using 3+1D two-component Woods-Saxon Optical Glauber initial conditions ($A=197$
 | **50–60%** | 48.9 | 1.12–1.22 | 2.88–2.91 | **3.09–3.15** | **3.17 ± 0.16** |
 | **60–70%** | 28.4 | 1.34–1.51 | 3.37–3.67 | **3.69–3.91** | **4.06 ± 0.20** |
 | **70–80%** | 15.4 | 1.59–1.88 | 4.18–4.87 | **4.58–5.13** | **5.59 ± 0.28** |
+
+---
+
+## 4. QCD Crossover Equation of State & Hydrodynamic Linear Responses
+
+![QCD Crossover Equation of State and Hydrodynamic Linear Responses](../docs/figures/eos_and_hydro_responses.png)
+
+To capture non-conformal QGP thermodynamics near $T_c \approx 155\ \mathrm{MeV}$ with exact automatic differentiability and zero spline-derivative noise, `TransportEOS.lattice_qcd()` and `TransportEOS.soft_critical_qcd()` implement the analytically integrable rational crossover Equation of State
+
+$$\frac{p(\epsilon)}{\epsilon} = c_{s,\mathrm{UV}}^2 - \frac{\Delta_p + \Delta_{\mathrm{dip}}\,v}{1 + v^2}, \qquad v = \left(\frac{\epsilon}{\epsilon_*}\right)^{\alpha/2}$$
+
+whose exact closed-form `log` + `arctan` entropy integral satisfies $T(\epsilon)\,ds/d\epsilon \equiv 1$ and $c_s^2(\epsilon) = dp/d\epsilon$ to **`< 1e-15`** across all temperatures, recovering the low-$T$ Hadron Resonance Gas speed of sound ($c_s^2 \to 0.202$), a HotQCD-like softest point **$c_{s,\min}^2 = 0.142$ at $T_c = 155.0\ \mathrm{MeV}$**, and a trace-anomaly peak **$(\epsilon - 3p)/T^4 = 6.57$ at $T = 187.8\ \mathrm{MeV}$** (Panels a, b):
+1. **Retarded Green's Function Sound-Horizon Contraction (Panels c, d)**: Reconstructing 3D real-space retarded propagators $G_{\epsilon\epsilon}(\Delta x, 0, \Delta\eta_s; \tau_f, \tau_0)$ via `cuFFT` shows the causal transverse acoustic horizon $r_s = \int_{\tau_0}^{\tau_f} c_s(\tau)\,d\tau$ shrinking monotonically from **`3.46 fm`** (Conformal $c_s^2 = 1/3$) $\to$ **`2.87 fm`** (Lattice QCD Crossover) $\to$ **`2.56 fm`** (Softened Critical $c_{s,\min}^2 = 0.081$), trapping energy in the central diffusive core.
+2. **3+1D Initial-State Fréchet Response Kernels (Panel e)**: Single-pass backward GPU adjoints directly map $g_{[p_T],\epsilon}(\tau_0, x, y, 0) = \delta([p_T]/\langle p_T\rangle)/\delta\epsilon(\tau_0, x, y, 0)$ and the quadrupole elliptic-flow kernel $g_{v_2,\epsilon}(\tau_0, x, y, 0) = \delta v_2/\delta\epsilon(\tau_0, x, y, 0)$ on `20–30%` $\mathrm{Au+Au}$.
+3. **Macroscopic Linear Response Coefficients (Panel f)**: Across Conformal $\to$ Lattice QCD $\to$ Softened Critical EoS, the elliptic linear response $\kappa_2 = v_2/\varepsilon_2$ drops by **$30\%$** (**`0.086 -> 0.072 -> 0.060`**) and dynamical $[p_T]$ fluctuations drop from **`1.78% -> 1.52% -> 1.48%`**, while $\kappa_{p_T} = (\delta[p_T]/\langle p_T\rangle)/(\delta E_0/E_0) \approx 0.164\text{--}0.167$ tracks global thermodynamic stiffness.
+
+---
+
+## 5. Two-Particle $(\Delta\eta, \Delta\phi)$ Soft-Particle Ridge ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$)
+
+![2D Two-Particle Soft-Particle Ridge vs Harder Bulk Hadrons](../docs/figures/soft_ridge_deta_dphi.png)
+
+Projecting single-event charged-hadron angular densities $d^2N_{\mathrm{ch}}/(d\eta_p\,d\phi_p)$ onto azimuthal Fourier harmonics ($m = 0,\dots,4$) across $N_\eta = 9$ pseudorapidity bins and integrating our **single-pass $\mathcal{O}(1)$-VRAM backward adjoint** (`adjoint_fdt_covariance_and_g0`, $\sim 70\times$ lower VRAM, `~12 s` per $p_T$ window on one RTX 3060 GPU) yields the full 2D correlation surface $C_{\mathrm{fluc}}(\Delta\eta, \Delta\phi)$ in `20–30%` $\mathrm{Au+Au}$ at $\sqrt{s_{NN}} = 200\ \mathrm{GeV}$:
+- **Two-Component Soft-Ridge Anatomy (Panels a, c)**: For softer particles ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$, $dN_{\mathrm{ch}}/d\eta = 111.2$), the near-side Ridge decomposes into a long-range **Initial Longitudinal Flux-Tube Plateau** ($10^3 C_{\mathrm{init}}(0,0) = 1.03$, persisting at $0.93$ out to $|\Delta\eta| = 3.0$) plus a localized **In-Medium Hydrodynamic FDT Thermal Peak** ($10^3 C_{\mathrm{hydro}}(0,0) = 0.32$, $|\Delta\eta| \lesssim 1.2$) with an away-side ($\Delta\phi = \pi$) recoil.
+- **Broader Azimuthal Collimation for Softer vs. Harder Particles (Panels b, d)**: Because radial-flow Doppler beaming scales as $(u_\perp p_T/T)\cos(\phi_p-\phi_u)$, softer particles form a **broader near-side azimuthal Ridge** (**$\mathrm{FWHM}_{\Delta\phi} = 1.86\ \mathrm{rad}$**, $v_2\{2\} = 0.0109$, purely fluctuation-driven $v_3\{2\} = 0.0023$) than harder bulk hadrons ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$, **$\mathrm{FWHM}_{\Delta\phi} = 1.59\ \mathrm{rad}$**, $v_2\{2\} = 0.0480$, $v_3\{2\} = 0.0243$).
+- **$2.8\times$ Crossover EoS Suppression (Panel c)**: Switching from the conformal $c_s^2 = 1/3$ EoS to the Lattice QCD Crossover EoS suppresses the near-side Soft Ridge amplitude by **$2.8\times$** ($3.75\times 10^{-3} \to 1.35\times 10^{-3}$).
