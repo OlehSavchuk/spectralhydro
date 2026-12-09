@@ -1,0 +1,16 @@
+[project]
+name = "spectralhydro"
+version = "0.1.0"
+description = "3+1D Spectral Linearized Relativistic Israel-Stewart Hydrodynamics & Fluctuation Green's Functions on GPU"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "pytest>=8.0",
+    "jax[cuda12]>=0.12.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

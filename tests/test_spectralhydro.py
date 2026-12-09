@@ -1,0 +1,231 @@
+"""Physics and numerical verification tests for spectralhydro on GPU."""
+
+from __future__ import annotations
+
+import jax
+import jax.numpy as jnp
+import pytest
+
+jax.config.update("jax_enable_x64", True)
+
+from spectralhydro import (
+    TransportEOS,
+    azimuthal_rotation_matrix,
+    bjorken_background_to_3d_field,
+    canonical_lorentz_boost,
+    coeffs_to_shear_3x3,
+    combine_and_rotate_to_cartesian,
+    compute_bjorken_step_propagators,
+    equilibrium_thermal_covariance,
+    even_odd_generators,
+    evolve_lyapunov_correlators,
+    evolve_nonlinear_background,
+    get_traceless_basis,
+    greens_function_all_targets,
+    linearized_adjoint_propagate_batch,
+    linearized_forward_propagate_batch,
+    reconstruct_3d_real_space_from_table,
+    solve_bjorken_background,
+    van_loan_magnus_step,
+)
+
+
+def test_basis_orthonormality_and_lorentz_boost():
+    """Verify Tr(T_A T_B) = delta_{AB}, Tr(T_A) = 0, R(phi) orthogonality, and u_a pi^{ab} = 0."""
+    T = get_traceless_basis()
+    assert T.shape == (5, 3, 3)
+
+    # Traceless & symmetric
+    assert jnp.allclose(jnp.trace(T, axis1=-2, axis2=-1), 0.0, atol=1e-14)
+    assert jnp.allclose(T, jnp.swapaxes(T, -1, -2), atol=1e-14)
+
+    # Orthonormal
+    gram = jnp.einsum("aij,bij->ab", T, T)
+    assert jnp.allclose(gram, jnp.eye(5), atol=1e-14)
+
+    # Azimuthal rotation matrix orthogonality
+    phis = jnp.linspace(-jnp.pi, jnp.pi, 17)
+    R = azimuthal_rotation_matrix(phis)
+    RRt = jnp.einsum("nij,nkj->nik", R, R)
+    assert jnp.allclose(RRt, jnp.broadcast_to(jnp.eye(10), (17, 10, 10)), atol=1e-14)
+
+    # Boosted LRF shear tensor satisfies u_{\hat{a}} pi^{\hat{a}\hat{b}} = 0 and pi^{\hat{a}}_{\ \hat{a}} = 0
+    u_sp = jnp.array([0.45, -0.32, 0.78])
+    gamma = jnp.sqrt(1.0 + jnp.sum(u_sp ** 2))
+    u_cov = jnp.array([-gamma, u_sp[0], u_sp[1], u_sp[2]])
+    eta_metric = jnp.diag(jnp.array([-1.0, 1.0, 1.0, 1.0]))
+
+    lam_up, lam_proj = canonical_lorentz_boost(u_sp)
+    assert jnp.allclose(lam_proj @ lam_up, jnp.eye(3), atol=1e-14)
+
+    pi_lrf = coeffs_to_shear_3x3(jnp.array([0.3, -0.2, 0.15, -0.4, 0.25]))
+    pi_tetrad = lam_up @ pi_lrf @ lam_up.T
+    assert jnp.allclose(u_cov @ pi_tetrad, 0.0, atol=1e-14)
+    assert jnp.allclose(jnp.trace(eta_metric @ pi_tetrad), 0.0, atol=1e-14)
+
+
+def test_fdt_stationarity_continuous_and_stiff_van_loan():
+    """Verify exact Fluctuation-Dissipation Theorem L Sigma_eq + Sigma_eq L^H = Q and stiff Van Loan."""
+    eos = TransportEOS(
+        cs2_val=0.30,
+        eta_over_s=0.12,
+        zeta_over_s_max=0.06,
+        c_tau_pi=5.0,
+        c_tau_Pi=2.0,
+    )
+    tau = jnp.asarray(1.5)
+    eps0 = jnp.asarray(12.0)
+    k_perp = jnp.asarray(1.7)
+    k_eta = jnp.asarray(2.3)
+
+    Se_eq, So_eq = equilibrium_thermal_covariance(eos, tau, eps0)
+    Le, Lo, Qe, Qo = even_odd_generators(
+        eos, tau, eps0, jnp.asarray(0.0), jnp.asarray(0.0), k_perp, k_eta, include_expansion=False
+    )
+
+    # Continuous FDT Lyapunov stationarity: L @ Sigma_eq + Sigma_eq @ L^H == Q
+    lhs_even = Le @ Se_eq + Se_eq @ jnp.conj(Le.T)
+    lhs_odd = Lo @ So_eq + So_eq @ jnp.conj(Lo.T)
+    assert jnp.allclose(lhs_even, Qe, rtol=1e-12, atol=1e-12)
+    assert jnp.allclose(lhs_odd, Qo, rtol=1e-12, atol=1e-12)
+
+    # Discrete Van Loan FDT stationarity even for VERY STIFF timestep dt = 15 * tau_pi!
+    dt_stiff = 15.0 * eos.tau_pi(eps0)
+    Pe, dQe = van_loan_magnus_step(Le, Le, Qe, Qe, dt_stiff, n_squarings=6)
+    Po, dQo = van_loan_magnus_step(Lo, Lo, Qo, Qo, dt_stiff, n_squarings=6)
+
+    Se_next = Pe @ Se_eq @ jnp.conj(Pe.T) + dQe
+    So_next = Po @ So_eq @ jnp.conj(Po.T) + dQo
+    assert jnp.allclose(Se_next, Se_eq, rtol=1e-11, atol=1e-11)
+    assert jnp.allclose(So_next, So_eq, rtol=1e-11, atol=1e-11)
+
+
+def test_cross_validate_bjorken_magnus_vs_3d_pseudospectral_jvp():
+    """Cross-validate Stage 1 analytic 7x7+3x3 Magnus Green's function against Stage 2 3D cuFFT + jax.jvp!"""
+    eos = TransportEOS(
+        cs2_val=1.0 / 3.0,
+        eta_over_s=0.10,
+        zeta_over_s_max=0.04,
+        alpha_pipi=4.0 / 3.0,
+        alpha_PiPi=2.0 / 3.0,
+    )
+    tau_grid = jnp.linspace(0.6, 1.6, 81)
+    eps_init = 20.0
+    pi_L_init = -1.2
+    Pi_init = -0.3
+
+    bg = solve_bjorken_background(eos, tau_grid, eps0=eps_init, pi_L0=pi_L_init, Pi0=Pi_init)
+
+    # Pick an oblique 3D wavevector (kx, ky, keta) inside the dealiased passband of an (8, 8, 8) box
+    box_lengths = (10.0, 12.0, 4.0)
+    grid_shape = (8, 8, 8)
+    kx_val = 2.0 * jnp.pi / box_lengths[0]  # mode (1, 1, 1)
+    ky_val = 2.0 * jnp.pi / box_lengths[1]
+    keta_val = 2.0 * jnp.pi / box_lengths[2]
+    k_perp_val = jnp.sqrt(kx_val ** 2 + ky_val ** 2)
+    phi_val = jnp.arctan2(ky_val, kx_val)
+
+    # --- Stage 1: Exact 7x7 + 3x3 Magnus propagator ---
+    Pe, Po, _, _ = compute_bjorken_step_propagators(
+        eos, bg, jnp.array([k_perp_val]), jnp.array([keta_val])
+    )
+    Ge_all = greens_function_all_targets(Pe[:, 0, 0], src_idx=0)
+    Go_all = greens_function_all_targets(Po[:, 0, 0], src_idx=0)
+    G_cart_stage1 = combine_and_rotate_to_cartesian(Ge_all[-1], Go_all[-1], phi_val)  # (10, 10)
+
+    # --- Stage 2: Full 3+1D Nonlinear Milne cuFFT + jax.jvp ---
+    x = jnp.arange(grid_shape[0]) * (box_lengths[0] / grid_shape[0])
+    y = jnp.arange(grid_shape[1]) * (box_lengths[1] / grid_shape[1])
+    eta_s = jnp.arange(grid_shape[2]) * (box_lengths[2] / grid_shape[2])
+    X, Y, E = jnp.meshgrid(x, y, eta_s, indexing="ij")
+    phase = kx_val * X + ky_val * Y + keta_val * E
+    cos_wave = jnp.cos(phase)
+    sin_wave = jnp.sin(phase)
+
+    # Propagate all 10 unit basis perturbations modulated by cos(k.x) (real part of e^{ik.x})
+    eye10 = jnp.eye(10, dtype=jnp.float64)
+    init_cos_batch = cos_wave[None, ..., None] * eye10[:, None, None, None, :]  # (10, 8, 8, 8, 10)
+
+    bg_3d = bjorken_background_to_3d_field(bg.eps, bg.pi_L, bg.Pi, grid_shape=(1, 1, 1))
+    out_cos_batch = linearized_forward_propagate_batch(
+        eos, bg_3d, tau_grid, init_cos_batch, box_lengths, use_two_thirds_dealias=True
+    )
+
+    # Extract complex Fourier amplitude at mode (1, 1, 1):
+    # If G(k) = G_re + i G_im, then Re[G(k) e^{ik.x}] = G_re cos(k.x) - G_im sin(k.x)
+    vol_n = grid_shape[0] * grid_shape[1] * grid_shape[2]
+    G_prim_re = (2.0 / vol_n) * jnp.einsum("bxyec,xye->cb", out_cos_batch, cos_wave)
+    G_prim_im = -(2.0 / vol_n) * jnp.einsum("bxyec,xye->cb", out_cos_batch, sin_wave)
+    G_prim_stage2 = G_prim_re + 1j * G_prim_im  # (10, 10) in primitive (eps, u^i, Pi, pi) variables
+
+    # Convert Stage 2 primitive variables (delta u^i) -> Stage 1 momentum densities (g_i = W_i delta u^i)
+    def diag_W(idx):
+        e = bg.eps[idx]
+        p = eos.pressure(e)
+        Pi = bg.Pi[idx]
+        piL = bg.pi_L[idx]
+        Wp = e + p + Pi - 0.5 * piL
+        WL = e + p + Pi + piL
+        return jnp.diag(jnp.array([1.0, Wp, Wp, WL, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]))
+
+    D_f = diag_W(-1)
+    D_0_inv = jnp.linalg.inv(diag_W(0))
+    G_cart_stage2 = D_f @ G_prim_stage2 @ D_0_inv
+
+    rel_err = jnp.linalg.norm(G_cart_stage2 - G_cart_stage1) / jnp.linalg.norm(G_cart_stage1)
+    assert rel_err < 5e-4, f"Relative error between Stage 1 and Stage 2 too large: {rel_err}"
+
+
+def test_inhomogeneous_3d_fireball_adjoint_duality_and_real_space_fft():
+    """Verify <w, G dPhi_0> == <G^T w, dPhi_0> on a moving, inhomogeneous 3+1D fireball."""
+    eos = TransportEOS(eta_over_s=0.12, zeta_over_s_max=0.03)
+    grid_shape = (12, 12, 8)
+    box_lengths = (12.0, 12.0, 6.0)
+    tau_grid = jnp.linspace(0.8, 1.4, 13)
+
+    x = jnp.linspace(-6.0, 6.0, grid_shape[0], endpoint=False)
+    y = jnp.linspace(-6.0, 6.0, grid_shape[1], endpoint=False)
+    eta = jnp.linspace(-3.0, 3.0, grid_shape[2], endpoint=False)
+    X, Y, E = jnp.meshgrid(x, y, eta, indexing="ij")
+
+    # Anisotropic 3D Gaussian fireball with elliptic eccentricity + radial/rapidity flow!
+    eps_profile = 0.2 + 15.0 * jnp.exp(-(X ** 2 / 7.0 + Y ** 2 / 11.0 + E ** 2 / 3.0))
+    ux_profile = 0.12 * (X / 3.0) * jnp.exp(-(X ** 2 + Y ** 2) / 12.0)
+    uy_profile = 0.08 * (Y / 3.0) * jnp.exp(-(X ** 2 + Y ** 2) / 12.0)
+    ueta_profile = 0.05 * jnp.sin(2.0 * jnp.pi * E / 6.0)
+    z = jnp.zeros_like(eps_profile)
+    pi0_profile = -0.3 * jnp.exp(-(X ** 2 + Y ** 2) / 10.0)
+
+    phi_init = jnp.stack(
+        [eps_profile, ux_profile, uy_profile, ueta_profile, z, pi0_profile, z, z, z, z],
+        axis=-1,
+    )
+    bg_traj = evolve_nonlinear_background(eos, phi_init, tau_grid, box_lengths)
+    assert jnp.all(jnp.isfinite(bg_traj))
+
+    key = jax.random.PRNGKey(42)
+    k1, k2 = jax.random.split(key)
+    dphi0 = jax.random.normal(k1, (2, *grid_shape, 10))
+    obs_w = jax.random.normal(k2, (2, *grid_shape, 10))
+
+    dphi_f = linearized_forward_propagate_batch(eos, bg_traj, tau_grid, dphi0, box_lengths)
+    g_adj0 = linearized_adjoint_propagate_batch(eos, bg_traj, tau_grid, obs_w, box_lengths)
+
+    inner_fwd = jnp.sum(obs_w * dphi_f, axis=(1, 2, 3, 4))
+    inner_adj = jnp.sum(g_adj0 * dphi0, axis=(1, 2, 3, 4))
+    assert jnp.allclose(inner_fwd, inner_adj, rtol=1e-11, atol=1e-11)
+
+    # Also test 3D real-space FFT reconstruction of Bjorken correlator
+    bg_1d = solve_bjorken_background(eos, tau_grid, eps0=15.0)
+    kp_tab = jnp.linspace(0.0, 4.0, 25)
+    ke_tab = jnp.linspace(0.0, 5.0, 20)
+    Pe, Po, dQe, dQo = compute_bjorken_step_propagators(eos, bg_1d, kp_tab, ke_tab)
+    Se, So = evolve_lyapunov_correlators(Pe, Po, dQe, dQo)
+    C_real = reconstruct_3d_real_space_from_table(
+        Se[-1], So[-1], kp_tab, ke_tab, box_lengths, (16, 16, 16)
+    )
+    assert C_real.shape == (16, 16, 16, 10, 10)
+    assert jnp.all(jnp.isfinite(C_real))
+    # Zero-separation equal-time auto-covariance C_{aa}(0) must be strictly positive for fluctuating fields
+    assert float(C_real[0, 0, 0, 0, 0]) > 0.0
+    assert float(C_real[0, 0, 0, 5, 5]) > 0.0
