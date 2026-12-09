@@ -30,7 +30,9 @@ from spectralhydro import (
     bjorken_pt_rapidity_correlator,
     build_3d_pt_fluctuation_weights,
     inhomogeneous_pt_covariance_matrix,
+    pointwise_noise_coupling_and_variance,
 )
+from spectralhydro.inhomogeneous import stress_energy_tetrad_point
 
 
 def test_basis_orthonormality_and_lorentz_boost():
@@ -264,4 +266,51 @@ def test_cross_validate_pt_fluctuations_fourier_vs_3d_adjoint():
     # A_perp * cov_3d[0, :] should match corr_1d([0.0, 0.8]) within ~5% discretization tolerance
     scaled_3d = A_perp * cov_3d[0, :]
     assert jnp.allclose(scaled_3d, corr_1d, rtol=0.08), f"3D={scaled_3d} vs 1D={corr_1d}"
+
+
+def test_milne_energy_momentum_and_noise_conservation():
+    """Verify 3+1D Milne work-energy O(dt^2) conservation, momentum conservation, and J_T @ B == 0."""
+    eos = TransportEOS(eta_over_s=0.10, zeta_over_s_max=0.03)
+
+    # 1. Exact energy-momentum conservation on every stochastic FDT kick at relativistic 3D flow
+    phi_moving = jnp.array([15.0, 0.75, -0.55, 0.62, -0.25, 0.35, -0.15, 0.22, -0.18, 0.09])
+    J_T = jax.jacfwd(lambda p: stress_energy_tetrad_point(eos, p)[0, :])(phi_moving)
+    B_mat, _ = pointwise_noise_coupling_and_variance(eos, jnp.asarray(1.3), phi_moving)
+    assert jnp.allclose(J_T @ B_mat, 0.0, atol=1e-13)
+
+    # 2. Global 3+1D Milne work-energy & transverse momentum conservation across expansion
+    grid = (12, 12, 16)
+    box = (12.0, 12.0, 10.0)
+    dV = (box[0] / grid[0]) * (box[1] / grid[1]) * (box[2] / grid[2])
+    x = jnp.linspace(-6.0, 6.0, grid[0], endpoint=False)
+    y = jnp.linspace(-6.0, 6.0, grid[1], endpoint=False)
+    eta = jnp.linspace(-5.0, 5.0, grid[2], endpoint=False)
+    X, Y, E = jnp.meshgrid(x, y, eta, indexing="ij")
+
+    eps0 = 0.10 + 12.0 * jnp.exp(-((X - 0.3) ** 2 / 4.5 + (Y + 0.2) ** 2 / 6.5 + E ** 2 / 1.5))
+    ux0 = (0.10 * (X / 2.5) + 0.04) * jnp.exp(-(X ** 2 + Y ** 2) / 5.5 - E ** 2 / 1.5)
+    uy0 = (0.07 * (Y / 2.5) - 0.02) * jnp.exp(-(X ** 2 + Y ** 2) / 5.5 - E ** 2 / 1.5)
+    z = jnp.zeros_like(eps0)
+    phi0 = jnp.stack([eps0, ux0, uy0, z, z, z, z, z, z, z], axis=-1)
+
+    errs = []
+    for n_tau in (31, 61):
+        taus = jnp.linspace(0.6, 1.8, n_tau)
+        traj = evolve_nonlinear_background(eos, phi0, taus, box, use_two_thirds_dealias=False)
+        T_all = jax.vmap(jax.vmap(lambda p: stress_energy_tetrad_point(eos, p)))(
+            traj.reshape(n_tau, -1, 10)
+        ).reshape(n_tau, *grid, 4, 4)
+
+        E_m = taus * dV * jnp.sum(T_all[..., 0, 0], axis=(1, 2, 3))
+        P_e = dV * jnp.sum(T_all[..., 3, 3], axis=(1, 2, 3))
+        W_L = jnp.concatenate([jnp.zeros(1), jnp.cumsum(0.5 * (P_e[:-1] + P_e[1:]) * (taus[1:] - taus[:-1]))])
+        errs.append(float(jnp.max(jnp.abs((E_m + W_L) - E_m[0])) / E_m[0]))
+
+        Px = taus * dV * jnp.sum(T_all[..., 0, 1], axis=(1, 2, 3))
+        assert float(jnp.max(jnp.abs(Px - Px[0])) / E_m[0]) < 1e-4
+
+    # Verify 2nd-order ETD2RK conservation convergence (~4x reduction when doubling steps)
+    assert errs[1] < 5e-4
+    assert errs[0] / errs[1] > 3.3
+
 

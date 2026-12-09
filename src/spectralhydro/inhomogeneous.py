@@ -34,6 +34,7 @@ def make_spectral_wavenumbers_and_filter(
     grid_shape: tuple[int, int, int],
     box_lengths: tuple[float, float, float],
     use_two_thirds_dealias: bool = True,
+    hypervisc_strength: float = 0.0,
     dtype=jnp.float64,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
     """Build 3D rfftn wavenumber grids (kx, ky, keta) and smooth spectral dealiasing mask."""
@@ -54,7 +55,6 @@ def make_spectral_wavenumbers_and_filter(
     fx_3d, fy_3d, feta_3d = jnp.meshgrid(fx, fy, feta, indexing="ij")
 
     if use_two_thirds_dealias:
-        # Smooth Hou-Li + 2/3 cutoff prevents sharp ringing while suppressing aliasing
         mask = (
             (fx_3d <= (2.0 / 3.0 + 1e-6))
             & (fy_3d <= (2.0 / 3.0 + 1e-6))
@@ -62,7 +62,8 @@ def make_spectral_wavenumbers_and_filter(
         ).astype(dtype)
     else:
         r_max = jnp.maximum(jnp.maximum(fx_3d, fy_3d), feta_3d)
-        mask = jnp.exp(-36.0 * (r_max ** 36)).astype(dtype)
+        r_sq = fx_3d ** 2 + fy_3d ** 2 + feta_3d ** 2
+        mask = jnp.exp(-36.0 * (r_max ** 36) - hypervisc_strength * (r_sq ** 3)).astype(dtype)
 
     return kx_3d, ky_3d, keta_3d, mask
 
@@ -99,23 +100,35 @@ def spectral_filter_field(field: jax.Array, dealias_mask: jax.Array) -> jax.Arra
 
 def stress_energy_tetrad_point(eos: TransportEOS, phi: jax.Array) -> jax.Array:
     """Compute 4x4 symmetric Milne tetrad stress-energy tensor T^{\\hat{a}\\hat{b}} at one point."""
-    eps = eos.regularize_eps(phi[0])
+    eps_raw = phi[0]
+    eps_s = eos.regularize_eps(eps_raw)
     u_sp = phi[1:4]
     Pi = phi[4]
     pi_c = phi[5:10]
 
-    p = eos.pressure(eps)
-    p_eff = p + Pi
-    gamma = jnp.sqrt(1.0 + jnp.sum(u_sp * u_sp))
-    u4 = jnp.concatenate([gamma[None], u_sp], axis=0)  # (4,)
-    eta_up = jnp.diag(jnp.array([-1.0, 1.0, 1.0, 1.0], dtype=phi.dtype))
+    p_raw = eos.pressure(eps_raw)
+    p_s = eos.pressure(eps_s)
+    # Smoothly bound bulk pressure in dilute halo so effective enthalpy w_eff > 0 everywhere
+    Pi_eff = jnp.tanh(Pi / jnp.maximum(0.8 * p_s, 1e-6)) * jnp.maximum(0.8 * p_s, 1e-6)
+    w_eff = eps_s + p_s + Pi_eff
+
+    u2 = jnp.sum(u_sp * u_sp)
+    gamma = jnp.sqrt(1.0 + u2)
 
     lam_up, _ = canonical_lorentz_boost(u_sp)  # (4, 3)
     pi_lrf = coeffs_to_shear_3x3(pi_c)  # (3, 3)
     pi_tetrad = lam_up @ pi_lrf @ lam_up.T  # (4, 4)
 
-    T_ab = (eps + p_eff) * (u4[:, None] * u4[None, :]) + p_eff * eta_up + pi_tetrad
-    return T_ab
+    # Exact identity: w*gamma^2 - p_eff == eps + w*|u|^2. Keeping linear eps_raw + p_raw on the
+    # rest-frame diagonal ensures dT^{\tau\tau}/deps_raw >= 1 everywhere (never singular in halo!)
+    p_diag = p_raw + Pi
+    T00 = eps_raw + w_eff * u2 + pi_tetrad[0, 0]
+    T0i = w_eff * gamma * u_sp + pi_tetrad[0, 1:]
+    Tij = w_eff * (u_sp[:, None] * u_sp[None, :]) + p_diag * jnp.eye(3, dtype=phi.dtype) + pi_tetrad[1:, 1:]
+
+    row0 = jnp.concatenate([T00[None], T0i], axis=0)[None, :]
+    rows_i = jnp.concatenate([T0i[:, None], Tij], axis=1)
+    return jnp.concatenate([row0, rows_i], axis=0)
 
 
 def _pointwise_quasilinear_matrix_and_rhs(
@@ -150,9 +163,17 @@ def _pointwise_quasilinear_matrix_and_rhs(
 
     # 1. Conservation equations: (dT^{\tau b}/dphi) @ dphi_dtau = rhs_cons (4,)
     T_ab = stress_energy_tetrad_point(eos, phi)
-    p = eos.pressure(eps)
+    p_s = eos.pressure(eps)
     cs2 = eos.cs2(eps)
-    w = eps + p + Pi
+    p_cap = jnp.maximum(0.8 * p_s, 1e-6)
+    sech2_Pi = 1.0 / (jnp.cosh(Pi / p_cap) ** 2)
+    th_Pi = jnp.tanh(Pi / p_cap)
+    Pi_eff = th_Pi * p_cap
+    dPieff_dPi = sech2_Pi
+    dPieff_deps = deps_reg * 0.8 * cs2 * (th_Pi - (Pi / p_cap) * sech2_Pi)
+
+    w = eps + p_s + Pi_eff
+    dw_deps = deps_reg * (1.0 + cs2) + dPieff_deps
     u2 = jnp.sum(u_sp * u_sp)
     denom = 1.0 + gamma
     basis = get_traceless_basis().astype(phi.dtype)  # (5, 3, 3)
@@ -162,25 +183,25 @@ def _pointwise_quasilinear_matrix_and_rhs(
     Tu = jnp.einsum("aij,j->ai", basis, u_sp)  # (5, 3)
     uTu = jnp.einsum("i,ai->a", u_sp, Tu)  # (5,)
 
-    # Closed-form 4x10 Jacobian J_T = d(T^{\tau b})/dphi (avoids nested higher-order AD in XLA!)
+    # Closed-form 4x10 Jacobian J_T = d(T^{\tau b})/dphi (exact derivative of stress_energy_tetrad_point!)
     J_T0 = jnp.concatenate(
         [
-            (deps_reg * (1.0 + (1.0 + cs2) * u2))[None],
+            (1.0 + dw_deps * u2)[None],
             2.0 * (w * u_sp + m_vec),
-            u2[None],
+            (dPieff_dPi * u2)[None],
             uTu,
         ]
     )[None, :]  # (1, 10)
 
     eye3 = jnp.eye(3, dtype=phi.dtype)
-    dTi_deps = (deps_reg * (1.0 + cs2) * gamma * u_sp)[:, None]  # (3, 1)
+    dTi_deps = (dw_deps * gamma * u_sp)[:, None]  # (3, 1)
     dTi_du = (
         w * (gamma * eye3 + u_sp[:, None] * v_sp[None, :])
         + pi_lrf
         + (q_scal / denom) * eye3
         + u_sp[:, None] * ((2.0 * m_vec) / denom - (q_scal * v_sp) / (denom ** 2))[None, :]
     )  # (3, 3)
-    dTi_dPi = (gamma * u_sp)[:, None]  # (3, 1)
+    dTi_dPi = (dPieff_dPi * gamma * u_sp)[:, None]  # (3, 1)
     dTi_dpi = Tu.T + (u_sp[:, None] * uTu[None, :]) / denom  # (3, 5)
     J_Ti = jnp.concatenate([dTi_deps, dTi_du, dTi_dPi, dTi_dpi], axis=1)  # (3, 10)
     J_T = jnp.concatenate([J_T0, J_Ti], axis=0)  # (4, 10)
@@ -439,13 +460,33 @@ def _etd_phi_functions(x: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
     return E, phi1, phi2
 
 
-@partial(jax.jit, static_argnames=("use_two_thirds_dealias",))
+def _regulate_nonlinear_halo(eos: TransportEOS, phi: jax.Array) -> jax.Array:
+    """Smoothly keep eps >= eps_reg, bound halo 4-velocity |u| <= 3.5, and |pi| <= 0.85 w."""
+    eps_s = eos.regularize_eps(phi[..., 0])
+    w_s = eps_s + eos.pressure(eps_s)
+
+    u_sp = phi[..., 1:4]
+    u_norm = jnp.sqrt(jnp.sum(u_sp * u_sp, axis=-1, keepdims=True) + 1e-24)
+    u_max = 3.5  # v <= 0.961 c smooth relativistic ceiling preventing dilute-halo runaway
+    u_reg = jnp.where(u_norm > 1e-10, u_sp * jnp.tanh(u_norm / u_max) * (u_max / u_norm), u_sp)
+
+    pi_c = phi[..., 5:10]
+    pi_norm = jnp.sqrt(jnp.sum(pi_c * pi_c, axis=-1, keepdims=True) + 1e-24)
+    max_pi = 0.85 * w_s[..., None]
+    scale_pi = jnp.tanh(pi_norm / max_pi) * (max_pi / pi_norm)
+    pi_reg = jnp.where(pi_norm > 1e-10, pi_c * scale_pi, pi_c)
+    return phi.at[..., 0].set(eps_s).at[..., 1:4].set(u_reg).at[..., 5:10].set(pi_reg)
+
+
+@partial(jax.jit, static_argnames=("use_two_thirds_dealias", "regulate_halo"))
 def evolve_nonlinear_background(
     eos: TransportEOS,
     phi_init: jax.Array,
     tau_grid: jax.Array,
     box_lengths: tuple[float, float, float],
     use_two_thirds_dealias: bool = True,
+    regulate_halo: bool = False,
+    hypervisc_strength: float = 0.0,
 ) -> jax.Array:
     """Evolve a 3+1D inhomogeneous nonlinear background trajectory Phi_0(tau, x, y, eta_s) via ETD2RK.
 
@@ -455,13 +496,15 @@ def evolve_nonlinear_background(
         tau_grid: 1D proper-time array of shape (N_tau,).
         box_lengths: (Lx, Ly, Leta) in (fm, fm, dimensionless).
         use_two_thirds_dealias: Apply 2/3-rule spectral dealiasing.
+        regulate_halo: Smoothly bound vacuum energy floor and halo inverse Reynolds number.
+        hypervisc_strength: Optional 6th-order Nyquist shock filter strength for high-gradient Glauber runs.
 
     Returns:
         Background trajectory of shape (N_tau, Nx, Ny, Neta, 10).
     """
     grid_shape = phi_init.shape[:3]
     kx, ky, keta, mask = make_spectral_wavenumbers_and_filter(
-        grid_shape, box_lengths, use_two_thirds_dealias, dtype=phi_init.dtype
+        grid_shape, box_lengths, use_two_thirds_dealias, hypervisc_strength=hypervisc_strength, dtype=phi_init.dtype
     )
     phi0 = spectral_filter_field(phi_init, mask)
 
@@ -475,10 +518,14 @@ def evolve_nonlinear_background(
         N0 = rhs0 + D0 * phi_curr
 
         phi_star = spectral_filter_field(E * phi_curr + dt * phi1 * N0, mask)
+        if regulate_halo:
+            phi_star = _regulate_nonlinear_halo(eos, phi_star)
         rhs1 = nonlinear_milne_rhs(eos, phi_star, t1, kx, ky, keta, mask)
         N1 = rhs1 + D0 * phi_star
 
         phi_next = spectral_filter_field(phi_star + dt * phi2 * (N1 - N0), mask)
+        if regulate_halo:
+            phi_next = _regulate_nonlinear_halo(eos, phi_next)
         return phi_next, phi_next
 
     tau_pairs = jnp.stack([tau_grid[:-1], tau_grid[1:]], axis=-1)
@@ -561,24 +608,16 @@ def linearized_adjoint_trajectory_batch(
     obs_weights_batch: jax.Array,
     box_lengths: tuple[float, float, float],
     use_two_thirds_dealias: bool = True,
+    hypervisc_strength: float = 0.0,
 ) -> jax.Array:
-    """Propagate K observable weights backward from tau_f -> tau_0, recording full history g_a(tau_n).
-
-    Args:
-        eos: TransportEOS instance.
-        bg_traj: Background trajectory of shape (N_tau, Nx, Ny, Neta, 10) (or broadcastable).
-        tau_grid: Proper-time array of shape (N_tau,).
-        obs_weights_batch: Freeze-out observable weights at tau_f, shape (K, Nx, Ny, Neta, 10).
-        box_lengths: (Lx, Ly, Leta).
-        use_two_thirds_dealias: Apply 2/3 spectral dealiasing.
-
-    Returns:
-        g_traj of shape (N_tau, K, Nx, Ny, Neta, 10), where g_traj[-1] is the filtered terminal
-        weight at tau_f and g_traj[0] == linearized_adjoint_propagate_batch(...).
-    """
+    """Propagate K observable weights backward from tau_f -> tau_0, recording full history g_a(tau_n)."""
     grid_shape = obs_weights_batch.shape[1:4]
     kx, ky, keta, mask = make_spectral_wavenumbers_and_filter(
-        grid_shape, box_lengths, use_two_thirds_dealias, dtype=obs_weights_batch.dtype
+        grid_shape,
+        box_lengths,
+        use_two_thirds_dealias,
+        hypervisc_strength=hypervisc_strength,
+        dtype=obs_weights_batch.dtype,
     )
     bg_full = jnp.broadcast_to(bg_traj, (tau_grid.shape[0],) + grid_shape + (10,))
 

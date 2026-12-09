@@ -167,6 +167,9 @@ def run_bjorken_study(out_dir: Path) -> dict:
 
     fig_path = out_dir / "bjorken_pt_rapidity_correlator.png"
     fig.savefig(fig_path, dpi=180)
+    paper_fig_dir = out_dir.parents[1] / "paper" / "figures"
+    paper_fig_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(paper_fig_dir / "bjorken_pt_rapidity_correlator.pdf")
     plt.close(fig)
     print(f"  Saved {fig_path}")
 
@@ -349,6 +352,9 @@ def run_inhomogeneous_3d_study(out_dir: Path) -> dict:
 
     fig_path = out_dir / "inhomogeneous_3d_fireball_pt_covariance.png"
     fig.savefig(fig_path, dpi=180)
+    paper_fig_dir = out_dir.parents[1] / "paper" / "figures"
+    paper_fig_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(paper_fig_dir / "inhomogeneous_3d_fireball_pt_covariance.pdf")
     plt.close(fig)
     print(f"  Saved {fig_path}")
 

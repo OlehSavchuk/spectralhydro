@@ -310,6 +310,7 @@ def inhomogeneous_pt_covariance_matrix(
     T_noise_cut: float = 0.0,
     T_cut_width: float = 0.04,
     use_two_thirds_dealias: bool = True,
+    hypervisc_strength: float = 0.0,
 ) -> jax.Array:
     """Compute exact K x K observable covariance matrix C_{ab} = <O_a O_b> on a 3+1D inhomogeneous fireball.
 
@@ -324,7 +325,13 @@ def inhomogeneous_pt_covariance_matrix(
 
     bg_full = jnp.broadcast_to(bg_traj, (tau_grid.shape[0],) + grid_shape + (10,))
     g_traj = linearized_adjoint_trajectory_batch(
-        eos, bg_full, tau_grid, obs_weights_batch, box_lengths, use_two_thirds_dealias
+        eos,
+        bg_full,
+        tau_grid,
+        obs_weights_batch,
+        box_lengths,
+        use_two_thirds_dealias,
+        hypervisc_strength=hypervisc_strength,
     )  # (N_tau, K, Nx, Ny, Neta, 10)
 
     def step_cov_contrib(carry, step_inputs):
