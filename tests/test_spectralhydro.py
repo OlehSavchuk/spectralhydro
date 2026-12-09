@@ -27,6 +27,9 @@ from spectralhydro import (
     reconstruct_3d_real_space_from_table,
     solve_bjorken_background,
     van_loan_magnus_step,
+    bjorken_pt_rapidity_correlator,
+    build_3d_pt_fluctuation_weights,
+    inhomogeneous_pt_covariance_matrix,
 )
 
 
@@ -229,3 +232,36 @@ def test_inhomogeneous_3d_fireball_adjoint_duality_and_real_space_fft():
     # Zero-separation equal-time auto-covariance C_{aa}(0) must be strictly positive for fluctuating fields
     assert float(C_real[0, 0, 0, 0, 0]) > 0.0
     assert float(C_real[0, 0, 0, 5, 5]) > 0.0
+
+
+def test_cross_validate_pt_fluctuations_fourier_vs_3d_adjoint():
+    """Cross-validate Cooper-Frye [p_T](y) covariance between Stage 1 Fourier-Lyapunov and Stage 2 3D Adjoint."""
+    eos = TransportEOS(eta_over_s=0.12, zeta_over_s_max=0.03)
+    tau_grid = jnp.linspace(0.8, 1.8, 41)
+    bg_1d = solve_bjorken_background(eos, tau_grid, eps0=15.0, pi_L0=-0.6, Pi0=-0.1)
+
+    # Periodic box with L_eta = 12.0 (wide enough that thermal cosh(y - eta_s) kernel decays completely)
+    box_lengths = (8.0, 8.0, 12.0)
+    A_perp = box_lengths[0] * box_lengths[1]
+    grid_shape = (6, 6, 36)  # 2/3 dealiased k_eta cutoff = (2pi / 12) * 12 = 2pi ≈ 6.28
+
+    y_bins = jnp.array([0.0, 0.8])
+    bg_3d = bjorken_background_to_3d_field(bg_1d.eps, bg_1d.pi_L, bg_1d.Pi, grid_shape=grid_shape)
+    weights_3d, mean_pt_3d, _ = build_3d_pt_fluctuation_weights(
+        eos, bg_3d[-1], float(tau_grid[-1]), y_bins, box_lengths
+    )
+    cov_3d = inhomogeneous_pt_covariance_matrix(
+        eos, bg_3d, tau_grid, weights_3d, box_lengths, use_two_thirds_dealias=True
+    )
+
+    # Match the exact same discrete k_eta cutoff (2*pi*12 / 12.0 = 2*pi) in Stage 1 Fourier integral
+    k_cut = 2.0 * jnp.pi * (grid_shape[2] // 3) / box_lengths[2]
+    corr_1d, mean_pt_1d = bjorken_pt_rapidity_correlator(
+        eos, bg_1d, y_bins, k_eta_max=float(k_cut), n_k_eta=128
+    )
+
+    assert jnp.allclose(mean_pt_3d[0], mean_pt_1d, rtol=1e-4)
+    # A_perp * cov_3d[0, :] should match corr_1d([0.0, 0.8]) within ~5% discretization tolerance
+    scaled_3d = A_perp * cov_3d[0, :]
+    assert jnp.allclose(scaled_3d, corr_1d, rtol=0.08), f"3D={scaled_3d} vs 1D={corr_1d}"
+

@@ -99,7 +99,7 @@ def spectral_filter_field(field: jax.Array, dealias_mask: jax.Array) -> jax.Arra
 
 def stress_energy_tetrad_point(eos: TransportEOS, phi: jax.Array) -> jax.Array:
     """Compute 4x4 symmetric Milne tetrad stress-energy tensor T^{\\hat{a}\\hat{b}} at one point."""
-    eps = phi[0]
+    eps = eos.regularize_eps(phi[0])
     u_sp = phi[1:4]
     Pi = phi[4]
     pi_c = phi[5:10]
@@ -118,7 +118,7 @@ def stress_energy_tetrad_point(eos: TransportEOS, phi: jax.Array) -> jax.Array:
     return T_ab
 
 
-def _pointwise_quasilinear_rhs(
+def _pointwise_quasilinear_matrix_and_rhs(
     eos: TransportEOS,
     tau: jax.Array,
     phi: jax.Array,
@@ -128,9 +128,11 @@ def _pointwise_quasilinear_rhs(
     dTx_dx_row: jax.Array,
     dTy_dy_row: jax.Array,
     dTeta_deta_row: jax.Array,
-) -> jax.Array:
-    """Solve exact 10x10 pointwise quasilinear system E(phi) dphi/dtau = R at one spatial point."""
-    eps = phi[0]
+) -> tuple[jax.Array, jax.Array]:
+    """Build exact 10x10 pointwise quasilinear matrix E(phi) and spatial RHS R(phi, grad phi)."""
+    eps_raw = phi[0]
+    eps = eos.regularize_eps(eps_raw)
+    deps_reg = jax.grad(eos.regularize_eps)(eps_raw)
     u_sp = phi[1:4]
     Pi = phi[4]
     pi_c = phi[5:10]
@@ -163,7 +165,7 @@ def _pointwise_quasilinear_rhs(
     # Closed-form 4x10 Jacobian J_T = d(T^{\tau b})/dphi (avoids nested higher-order AD in XLA!)
     J_T0 = jnp.concatenate(
         [
-            (1.0 + (1.0 + cs2) * u2)[None],
+            (deps_reg * (1.0 + (1.0 + cs2) * u2))[None],
             2.0 * (w * u_sp + m_vec),
             u2[None],
             uTu,
@@ -171,7 +173,7 @@ def _pointwise_quasilinear_rhs(
     )[None, :]  # (1, 10)
 
     eye3 = jnp.eye(3, dtype=phi.dtype)
-    dTi_deps = ((1.0 + cs2) * gamma * u_sp)[:, None]  # (3, 1)
+    dTi_deps = (deps_reg * (1.0 + cs2) * gamma * u_sp)[:, None]  # (3, 1)
     dTi_du = (
         w * (gamma * eye3 + u_sp[:, None] * v_sp[None, :])
         + pi_lrf
@@ -284,7 +286,78 @@ def _pointwise_quasilinear_rhs(
 
     E_mat = jnp.concatenate([J_T, row_Pi, rows_pi], axis=0)  # (10, 10)
     rhs_all = jnp.concatenate([rhs_cons, rhs_Pi[None], rhs_pi], axis=0)  # (10,)
+    return E_mat, rhs_all
+
+
+def _pointwise_quasilinear_rhs(
+    eos: TransportEOS,
+    tau: jax.Array,
+    phi: jax.Array,
+    dphi_dx: jax.Array,
+    dphi_dy: jax.Array,
+    dphi_deta: jax.Array,
+    dTx_dx_row: jax.Array,
+    dTy_dy_row: jax.Array,
+    dTeta_deta_row: jax.Array,
+) -> jax.Array:
+    """Solve exact 10x10 pointwise quasilinear system E(phi) dphi/dtau = R at one spatial point."""
+    E_mat, rhs_all = _pointwise_quasilinear_matrix_and_rhs(
+        eos, tau, phi, dphi_dx, dphi_dy, dphi_deta, dTx_dx_row, dTy_dy_row, dTeta_deta_row
+    )
     return jnp.linalg.solve(E_mat, rhs_all)
+
+
+def pointwise_noise_coupling_and_variance(
+    eos: TransportEOS,
+    tau: jax.Array,
+    phi: jax.Array,
+    T_cut: float = 0.0,
+    T_width: float = 0.05,
+) -> tuple[jax.Array, jax.Array]:
+    """Compute energy-momentum-conserving noise matrix B(phi) (10, 6) and LRF FDT rates q_6 (6,).
+
+    Enforces delta T^{\\hat{\\tau}\\hat{b}}_{noise} == 0 identically at arbitrary 3D velocity u != 0
+    by solving E(phi) B = [0_{4x6}; diag(1/(tau_Pi*gamma), 1/(tau_pi*gamma)*I_5)].
+    """
+    z10 = jnp.zeros_like(phi)
+    z4 = jnp.zeros((4,), dtype=phi.dtype)
+    E_mat, _ = _pointwise_quasilinear_matrix_and_rhs(
+        eos, tau, phi, z10, z10, z10, z4, z4, z4
+    )
+    eps = phi[0]
+    u_sp = phi[1:4]
+    gamma = jnp.sqrt(1.0 + jnp.sum(u_sp * u_sp))
+
+    T = eos.temperature(eps)
+    eta = eos.eta(eps)
+    tau_pi = eos.tau_pi(eps)
+    zeta = eos.zeta(eps)
+    tau_Pi = eos.tau_Pi(eps)
+
+    b_raw_diag = jnp.stack(
+        [
+            1.0 / (tau_Pi * gamma),
+            1.0 / (tau_pi * gamma),
+            1.0 / (tau_pi * gamma),
+            1.0 / (tau_pi * gamma),
+            1.0 / (tau_pi * gamma),
+            1.0 / (tau_pi * gamma),
+        ]
+    )
+    rhs_B = jnp.concatenate(
+        [jnp.zeros((4, 6), dtype=phi.dtype), jnp.diag(b_raw_diag)], axis=0
+    )  # (10, 6)
+    B_mat = jnp.linalg.solve(E_mat, rhs_B)  # (10, 6)
+
+    # Smooth thermal cutoff switch suppresses vacuum-halo regulator noise when T_cut > 0
+    fluid_mask = jnp.where(
+        T_cut > 0.0, 0.5 * (1.0 + jnp.tanh((T - T_cut) / T_width)), 1.0
+    )
+    pref = (T / tau) * fluid_mask
+    q_Pi = pref * 2.0 * zeta
+    q_pi = pref * 4.0 * eta
+    q_6 = jnp.stack([q_Pi, q_pi, q_pi, q_pi, q_pi, q_pi])
+    return B_mat, q_6
 
 
 def nonlinear_milne_rhs(
@@ -478,6 +551,78 @@ def linearized_forward_propagate_batch(
     step_inputs = (tau_grid[:-1], tau_grid[1:], bg_full[:-1], bg_full[1:])
     dphi_final, _ = jax.lax.scan(step_fn, dphi0, step_inputs)
     return dphi_final
+
+
+@partial(jax.jit, static_argnames=("use_two_thirds_dealias",))
+def linearized_adjoint_trajectory_batch(
+    eos: TransportEOS,
+    bg_traj: jax.Array,
+    tau_grid: jax.Array,
+    obs_weights_batch: jax.Array,
+    box_lengths: tuple[float, float, float],
+    use_two_thirds_dealias: bool = True,
+) -> jax.Array:
+    """Propagate K observable weights backward from tau_f -> tau_0, recording full history g_a(tau_n).
+
+    Args:
+        eos: TransportEOS instance.
+        bg_traj: Background trajectory of shape (N_tau, Nx, Ny, Neta, 10) (or broadcastable).
+        tau_grid: Proper-time array of shape (N_tau,).
+        obs_weights_batch: Freeze-out observable weights at tau_f, shape (K, Nx, Ny, Neta, 10).
+        box_lengths: (Lx, Ly, Leta).
+        use_two_thirds_dealias: Apply 2/3 spectral dealiasing.
+
+    Returns:
+        g_traj of shape (N_tau, K, Nx, Ny, Neta, 10), where g_traj[-1] is the filtered terminal
+        weight at tau_f and g_traj[0] == linearized_adjoint_propagate_batch(...).
+    """
+    grid_shape = obs_weights_batch.shape[1:4]
+    kx, ky, keta, mask = make_spectral_wavenumbers_and_filter(
+        grid_shape, box_lengths, use_two_thirds_dealias, dtype=obs_weights_batch.dtype
+    )
+    bg_full = jnp.broadcast_to(bg_traj, (tau_grid.shape[0],) + grid_shape + (10,))
+
+    def single_etd_step(dphi_single, t0, t1, bg0, bg1):
+        dt = t1 - t0
+        D0 = _stiff_relaxation_rates(eos, bg0, t0)
+        E, phi1, phi2 = _etd_phi_functions(D0 * dt)
+
+        _, j0 = jax.jvp(
+            lambda p: nonlinear_milne_rhs(eos, p, t0, kx, ky, keta, mask), (bg0,), (dphi_single,)
+        )
+        N0 = j0 + D0 * dphi_single
+        dphi_star = spectral_filter_field(E * dphi_single + dt * phi1 * N0, mask)
+
+        _, j1 = jax.jvp(
+            lambda p: nonlinear_milne_rhs(eos, p, t1, kx, ky, keta, mask), (bg1,), (dphi_star,)
+        )
+        N1 = j1 + D0 * dphi_star
+        return spectral_filter_field(dphi_star + dt * phi2 * (N1 - N0), mask)
+
+    zero_single = jnp.zeros(grid_shape + (10,), dtype=obs_weights_batch.dtype)
+    vm_filter = jax.vmap(lambda f: spectral_filter_field(f, mask))
+    g_terminal = vm_filter(obs_weights_batch)
+
+    def backward_scan_step(g_next_batch, rev_step_data):
+        t0, t1, bg0, bg1 = rev_step_data
+        _, vjp_step = jax.vjp(
+            lambda dp: single_etd_step(dp, t0, t1, bg0, bg1), zero_single
+        )
+        g_prev_batch = jax.vmap(lambda w: vjp_step(w)[0])(g_next_batch)
+        return g_prev_batch, g_prev_batch
+
+    rev_inputs = (
+        tau_grid[:-1][::-1],
+        tau_grid[1:][::-1],
+        bg_full[:-1][::-1],
+        bg_full[1:][::-1],
+    )
+    _, g_rev_hist = jax.lax.scan(backward_scan_step, g_terminal, rev_inputs)
+    # Apply initial filter matching dphi0 = vm_filter(dphi_init_batch) in forward pass
+    g_hist = g_rev_hist[::-1]
+    g_0 = vm_filter(g_hist[0])
+    g_all = jnp.concatenate([g_0[None, ...], g_hist[1:], g_terminal[None, ...]], axis=0)
+    return g_all
 
 
 @partial(jax.jit, static_argnames=("use_two_thirds_dealias",))
