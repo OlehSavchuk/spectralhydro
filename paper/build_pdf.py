@@ -250,6 +250,10 @@ def build_pdf() -> Path:
     tex = "\n".join(tex_lines)
 
     # Extract preamble metadata & abstract
+    docclass_m = re.search(r"\\documentclass\[([^\]]*)\]", tex)
+    is_prl = bool(docclass_m and "prl" in docclass_m.group(1))
+    journal_name = "APS Physical Review Letters" if is_prl else "APS Physical Review C"
+
     title_raw = re.search(r"\\title\{((?:[^{}]|\{[^{}]*\})*)\}", tex, flags=re.S).group(1).strip()
     author_raw = re.search(r"\\author\{([^}]*)\}", tex).group(1).strip()
     email_raw = re.search(r"\\email\{([^}]*)\}", tex).group(1).strip()
@@ -258,7 +262,9 @@ def build_pdf() -> Path:
     ]
     abs_raw = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", tex, flags=re.S).group(1).strip()
 
-    body = tex[tex.find(r"\section{") : tex.find(r"\bibliographystyle")]
+    mt_idx = tex.find(r"\maketitle")
+    body_start = (mt_idx + len(r"\maketitle")) if mt_idx >= 0 else tex.find(r"\section{")
+    body = tex[body_start : tex.find(r"\bibliographystyle")]
     appendix_pos = body.find(r"\appendix")
 
     # Pass 1: Collect citation order, section/appendix labels, figure labels, table labels, and equation labels
@@ -272,11 +278,13 @@ def build_pdf() -> Path:
     label_map: dict[str, str] = {}
     sec_scan = 0
     app_scan = 0
+    app_sections: list[tuple[int, str]] = []
     for sm in re.finditer(r"\\section\{", body):
         _, sec_end = _extract_braced(body, sm.end() - 1)
         if appendix_pos >= 0 and sm.start() > appendix_pos:
             app_scan += 1
             sec_id = chr(ord("A") + app_scan - 1)
+            app_sections.append((sm.start(), sec_id))
         else:
             sec_scan += 1
             sec_id = ROMAN[sec_scan]
@@ -299,17 +307,17 @@ def build_pdf() -> Path:
             label_map[lm.group(1)] = ROMAN[tab_counter]
 
     eq_counter = 0
-    app_eq_counter = 0
+    app_eq_counters: dict[str, int] = {}
 
-    def assign_eq_labels(match_blk: str, env_name: str, in_app: bool) -> list[tuple[str, str | None]]:
-        nonlocal eq_counter, app_eq_counter
+    def assign_eq_labels(match_blk: str, env_name: str, app_prefix: str | None) -> list[tuple[str, str | None]]:
+        nonlocal eq_counter
         rows_out: list[tuple[str, str | None]] = []
 
         def _next_eq_str() -> str:
-            nonlocal eq_counter, app_eq_counter
-            if in_app:
-                app_eq_counter += 1
-                return f"A{app_eq_counter}"
+            nonlocal eq_counter
+            if app_prefix is not None:
+                app_eq_counters[app_prefix] = app_eq_counters.get(app_prefix, 0) + 1
+                return f"{app_prefix}{app_eq_counters[app_prefix]}"
             eq_counter += 1
             return str(eq_counter)
 
@@ -338,8 +346,13 @@ def build_pdf() -> Path:
     # Pre-scan equation labels in exact document order
     eq_blocks_parsed: list[list[tuple[str, str | None]]] = []
     for em in re.finditer(r"\\begin\{(equation|align)\}(.*?)\\end\{\1\}", body, flags=re.S):
-        in_app_eq = appendix_pos >= 0 and em.start() > appendix_pos
-        eq_blocks_parsed.append(assign_eq_labels(em.group(2), em.group(1), in_app_eq))
+        app_pref: str | None = None
+        if appendix_pos >= 0 and em.start() > appendix_pos:
+            app_pref = "A"
+            for sec_pos, sec_let in app_sections:
+                if em.start() > sec_pos:
+                    app_pref = sec_let
+        eq_blocks_parsed.append(assign_eq_labels(em.group(2), em.group(1), app_pref))
     eq_iter = iter(eq_blocks_parsed)
 
     def render_inline_text(s: str, math_size: float = 9.5) -> str:
@@ -611,7 +624,7 @@ def build_pdf() -> Path:
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>spectralhydro — APS Physical Review C Preprint</title>
+<title>{journal_name} Preprint — Oleh Savchuk</title>
 <style>
   @page {{
     size: letter;
@@ -712,6 +725,7 @@ def build_pdf() -> Path:
     margin: 0 0 4.5pt 0;
     text-indent: 1.15em;
   }}
+  .twocol > p.aps-p:first-child,
   h2.aps-sec + p.aps-p,
   h3.aps-subsec + p.aps-p {{
     text-indent: 0;
@@ -857,7 +871,7 @@ def build_pdf() -> Path:
 </head>
 <body>
   <div class="frontmatter">
-    <div class="journal-banner">APS Physical Review C Preprint &bull; spectralhydro (3+1)D Relativistic Hydrodynamic Fluctuations</div>
+    <div class="journal-banner">{journal_name} Preprint &bull; (3+1)D Relativistic Hydrodynamic Fluctuations</div>
     <h1 class="paper-title">{title_html}</h1>
     <div class="paper-author">{author_html}</div>
     <div class="paper-affil">{affil_html}</div>
