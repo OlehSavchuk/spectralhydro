@@ -1,8 +1,10 @@
-# Spectral and Adjoint Green's Functions for 3+1D Fluctuating Relativistic Israel-Stewart Hydrodynamics: (3+1)D Continuation of $G_2(\Delta\eta,\Delta\varphi)$, Kapusta–FDT Comparison, Soft Ridge, and EoS Responses at RHIC and the LHC
+# Spectral and Adjoint Green's Functions for 3+1D Fluctuating Relativistic Israel-Stewart Hydrodynamics: (3+1)D Continuation of $G_2(\Delta\eta,\Delta\varphi)$, Soft Ridge, and EoS Responses at RHIC and the LHC
 
-**Oleh Savchuk**  
-*Frankfurt Institute for Advanced Studies (FIAS), Ruth-Moufang-Straße 1, 60438 Frankfurt am Main, Germany*  
-`savchuk@fias.uni-frankfurt.de`
+**Oleh Savchuk**<sup>1, 2, 3</sup>  
+<sup>1</sup>*Facility for Rare Isotope Beams, Michigan State University, East Lansing, MI 48824, USA*  
+<sup>2</sup>*International Research Laboratory on Nuclear Physics and Astrophysics, Michigan State University and CNRS, East Lansing, MI 48824, USA*  
+<sup>3</sup>*Bogolyubov Institute for Theoretical Physics, 03143 Kyiv, Ukraine*  
+`savchuk@frib.msu.edu`
 
 > [!NOTE]
 > Overleaf / APS `revtex4-2` LaTeX source is located in [`paper/main.tex`](main.tex) with bibliography [`paper/references.bib`](references.bib) and vector PDF figures in [`paper/figures/`](figures/). Run `make` (with TeXLive) or `make overleaf-zip` inside `paper/` to build the PDF manuscript.
@@ -69,13 +71,13 @@ Using 3+1D two-component Woods-Saxon Optical Glauber initial conditions ($A=197$
 
 ---
 
-## 4. (3+1)D Continuation of Pratt Susceptibility-Cooling vs. Kapusta–FDT and ALICE $G_2(\Delta\eta, \Delta\varphi)$ Data
+## 4. (3+1)D Continuation of Pratt Susceptibility-Cooling, Flow Backgrounds $v_1\dots v_4$, and ALICE $G_2(\Delta\eta, \Delta\varphi)$ Data
 
-![3+1D Pratt and Kapusta FDT Continuation vs ALICE G2 Data](../docs/figures/lhc_g2_savchuk_kapusta_continuation.png)
+![3+1D Pratt Continuation vs ALICE G2 Data](../docs/figures/lhc_g2_savchuk_kapusta_continuation.png)
 
-Directly continuing the **Pratt susceptibility-cooling formulation** (*Phys. Rev. C* 98, 014904 (2018); *Phys. Rev. C* 104, 014906 (2021); *Phys. Rev. C* 109, 024910 (2024)) as applied to 1+1D $G_2(\Delta\eta)$ in *J. Phys. G* 52, 035106 (2025) [`arXiv:2402.12504`] into **(3+1)D causal Israel-Stewart hydrodynamics** side-by-side with the **Kapusta–Müller–Stephanov FDT Langevin formulation** (*Phys. Rev. C* 85, 054906 (2012)) against **ALICE $\mathrm{Pb+Pb}$ $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$** $G_2^{\mathrm{CI}}(\Delta\eta, \Delta\varphi)$ data (*Phys. Lett. B* 804, 135375 (2020), `10.17182/hepdata.93887`):
+Directly continuing the **Pratt susceptibility-cooling formulation** (*Phys. Rev. C* 98, 014904 (2018); *Phys. Rev. C* 104, 014906 (2021); *Phys. Rev. C* 109, 024910 (2024)) as applied to 1+1D $G_2(\Delta\eta)$ in *J. Phys. G* 52, 035106 (2025) [`arXiv:2402.12504`] into **(3+1)D causal Israel-Stewart hydrodynamics** against **ALICE $\mathrm{Pb+Pb}$ $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$** $G_2^{\mathrm{CI}}(\Delta\eta, \Delta\varphi)$ data (*Phys. Lett. B* 804, 135375 (2020), `10.17182/hepdata.93887`; see **Appendix A** below for the comparison with the Kapusta–Müller–Stephanov stochastic FDT formulation):
 1. **3+1D Radial-Boost Morphing (`8.7x` Enhancement) & Odd Background Flow Harmonics in $G_2(\Delta\eta)$ (Panel b)**: Transverse collective expansion boosts $\langle p_T\rangle$ from $466.5\ \mathrm{MeV}$ ($u_\perp = 0$) to **$630.0\ \mathrm{MeV}$** and morphs LRF energy-energy ($\chi_{EE}$) and momentum-momentum ($\chi_{PP}$) correlations into lab-frame $p_T$–$p_T$ correlations ($5.76\times 10^{-4}$ vs. $0.66\times 10^{-4}$ at $u_\perp = 0$). Because ALICE $G_2^{\mathrm{CI}}(\Delta\eta,\Delta\varphi)$ is not flow-subtracted, projecting over $|\Delta\varphi|<\pi/2$ cancels even background harmonics ($v_2, v_4$) identically but **retains odd background harmonics** ($+\frac{4}{\pi}V_{1\Delta}^{(p_T)}(\Delta\eta) - \frac{4}{3\pi}V_{3\Delta}^{(p_T)}(\Delta\eta)$) plus the longitudinally correlated $V_{0\Delta}^{(p_T)}(\Delta\eta)$ pedestal, lifting the $|\Delta\eta|\in[0.6,1.5]$ wings right onto ALICE `0–5%` data and explaining why ALICE's unsubtracted 1D width ($\sigma_{\Delta\eta}^{\mathrm{1D}} = 0.75$, model $0.66$) exceeds its 2D $v_1\dots v_6$-fitted width ($\sigma_{\Delta\eta}^{\mathrm{2D}} = 0.68$, model $0.59$).
-2. **Pratt vs. Kapusta–Müller–Stephanov FDT (Panels b, d)**: Pure in-medium Kapusta–FDT stochastic noise ($\delta\Phi(\tau_0)=0$) predicts virtually the same zero-lag peak (**$5.57\times 10^{-4}$** vs. **$5.76\times 10^{-4}$**), confirming their common FDT root, but derivative-coupled stress noise $\nabla_\mu\xi^{\mu\nu}$ produces a local momentum-conservation trough around $|\Delta\eta| \approx 1.0$ ($\sigma_{\Delta\eta}^{\mathrm{Kap}} = 0.29$). Propagating the early-time local thermal susceptibility $\chi_{AB}(\tau_0)$ balanced over $\sigma_0^\eta \approx 4$ in Pratt's formulation fills the trough and matches ALICE.
+2. **Pre-Equilibrium Longitudinal Balancing Width $\sigma_0^\eta \in \{2, 4, 8\}$ (Panel b)**: Scanning $\sigma_0^\eta \in \{2, 4, 8\}$ yields flow-subtracted longitudinal widths $\sigma_{\Delta\eta}^{\mathrm{2D}} = \{0.57, 0.59, 0.59\}$, with $\sigma_0^\eta \approx 4$ providing the closest overall match to central `0–5%` $\mathrm{Pb+Pb}$ data.
 3. **Background Flow Harmonics $v_1\dots v_4$ in Azimuthal $G_2(\Delta\varphi)$ & Width Evolution (Panels a, c, d)**: Reproduces all four azimuthal harmonics $a_n = 2\langle G_2\cos n\Delta\varphi\rangle$ across `0–5%` ($a_{1..4} = [2.6, 21.7, 7.9, 1.9]\times 10^{-4}$ vs. ALICE $[2.8, 23.1, 12.6, 1.9]\times 10^{-4}$) and `30–40%` ($a_{1..4} = [3.5, 242, 15.9, 4.0]\times 10^{-4}$ vs. ALICE $[1.5, 272, 25.0, -0.7]\times 10^{-4}$, capturing the $11\times$ elliptic background surge and global-$P_\perp$-recoil suppression of $a_1$), alongside radial-flow azimuthal narrowing ($\sigma_{\Delta\varphi}: 0.512 \to 0.472\ \mathrm{rad}$) and wider softer-particle ($0.20\text{--}0.50\ \mathrm{GeV}/c$) correlations ($\sigma_{\Delta\eta} \approx 0.78\text{--}0.82$, $\sigma_{\Delta\varphi} \approx 0.500\text{--}0.515\ \mathrm{rad}$).
 
 ---
@@ -106,3 +108,16 @@ Comparing `spectralhydro` with the nonlinear stochastic net-baryon diffusion fra
 
 1. **Softer ($0.20 \le p_T \le 0.50\ \mathrm{GeV}/c$) vs. Harder ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$) Ridge + Flow Background $v_n$ (Panels a–c)**: Decomposes the full 2D Soft-Particle Ridge $C_{\mathrm{tot}}(\Delta\eta,\Delta\varphi)$ in $\mathrm{Pb+Pb}$ $2.76\ \mathrm{TeV}$ (`20–30%`) into deterministic reaction-plane flow ($v_{2,4}$), Glasma flux-tube harmonics ($v_{1..4}$), and a short-range Kapusta–FDT thermal peak, showing broader azimuthal collimation for softer particles (**$\mathrm{FWHM}_{\Delta\varphi} = 1.66\ \mathrm{rad}$** vs. **$1.23\ \mathrm{rad}$**) and strong HotQCD crossover suppression relative to conformal $c_s^2 = 1/3$.
 2. **Direct Comparison to ALICE $2.76\ \mathrm{TeV}$ Long-Range Harmonics $V_{1\Delta..4\Delta}(p_T)$ (Panel d)**: Using our memory-lean coarea isothermal ($T_{\mathrm{FO}} \approx 150\ \mathrm{MeV}$) 3+1D adjoint, reproduces all four **ALICE $0\text{--}10\%$ $\mathrm{Pb+Pb}$** harmonics $V_{1\Delta}(p_T)$ (Teaney–Yan dipolar flow $v_1^2$ minus global $P_\perp$-conservation recoil $-p_T^2/(N_{\mathrm{tot}}\langle p_T^2\rangle)$, including its negative zero-crossing dip near $p_T = 1.25\ \mathrm{GeV}/c$), $V_{2\Delta}(p_T)$, $V_{3\Delta}(p_T)$, and $V_{4\Delta}(p_T)$ (*Phys. Lett. B* 708, 249 (2012), `10.17182/hepdata.58523`).
+
+---
+
+## Appendix A. Comparison with the Kapusta–Müller–Stephanov FDT Formulation
+
+![Appendix A: Pratt Susceptibility-Cooling vs Kapusta-FDT](../docs/figures/appendix_kapusta_vs_pratt.png)
+
+By the relativistic Fluctuation-Dissipation Theorem, the local grand-canonical equilibrium covariance $\mathbf{\Sigma}_{\mathrm{eq}}(\tau)$ is a stationary fixed point of the linearized Israel-Stewart Lyapunov operator on a static background, yielding along an expanding 3+1D trajectory the exact identity
+
+$$\mathbf{G}(\tau_f,\tau_0)\,\mathbf{\Sigma}_{\mathrm{eq}}(\tau_0)\,\mathbf{G}^\dagger(\tau_f,\tau_0) + \int_{\tau_0}^{\tau_f} d\tau\,\mathbf{G}(\tau_f,\tau)\,\mathbf{B}\mathbf{Q}_{\mathrm{LRF}}\mathbf{B}^T\mathbf{G}^\dagger(\tau_f,\tau) = \mathbf{\Sigma}_{\mathrm{eq}}(\tau_f) + \mathbf{C}'_{\mathrm{cooling}}(\tau_f)$$
+
+1. **Zero Initial Fluctuations ($\delta\Phi(\tau_0)=0$) Produce a Narrow Local Conservation Trough (Panels a, b)**: Integrating only the in-medium Kapusta–FDT white-noise term (*Phys. Rev. C* 85, 054906 (2012)) from $\delta\Phi(\tau_0)=0$ predicts virtually the same zero-lag peak (**$5.57\times 10^{-4}$** vs. **$5.76\times 10^{-4}$**), confirming their common FDT root, but derivative-coupled stress kicks $D_\mu\xi^{\mu\nu}$ create immediate negative compensating wings around $|\Delta\eta| \approx 1.0$ ($\sigma_{\Delta\eta}^{\mathrm{Kap}} = 0.29$).
+2. **Long-Wavelength Equivalence with Balanced $\mathbf{\Sigma}(\tau_0)$ & UV Self-Pair Subtraction Sensitivity (Panel a)**: Equipping Kapusta's evolution at $\tau_0 = 0.6\ \mathrm{fm}/c$ with the local equilibrium thermal susceptibility $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_0)$ balanced over $\sigma_0^\eta \approx 4$ and subtracting the single-particle Poisson self-correlation $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_f)$ eliminates the $|\Delta\eta|\approx 1.0$ trough and merges identically onto Pratt's correlation profile across all hydrodynamically resolved wavelengths $|\Delta\eta| \gtrsim 0.8$, while revealing the sub-grid ($|\Delta\eta| \lesssim 2\Delta\eta_s$) ultraviolet over-subtraction dip caused by subtracting an undamped $\tau_f$ grid-delta from dissipated 3+1D modes — demonstrating why Pratt's integration-by-parts susceptibility-cooling formulation is numerically advantageous on 3+1D grids.

@@ -253,12 +253,15 @@ def build_pdf() -> Path:
     title_raw = re.search(r"\\title\{((?:[^{}]|\{[^{}]*\})*)\}", tex, flags=re.S).group(1).strip()
     author_raw = re.search(r"\\author\{([^}]*)\}", tex).group(1).strip()
     email_raw = re.search(r"\\email\{([^}]*)\}", tex).group(1).strip()
-    affil_raw = re.search(r"\\affiliation\{((?:[^{}]|\{[^{}]*\})*)\}", tex).group(1).strip()
+    affils_raw = [
+        m.group(1).strip() for m in re.finditer(r"\\affiliation\{((?:[^{}]|\{[^{}]*\})*)\}", tex, flags=re.S)
+    ]
     abs_raw = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", tex, flags=re.S).group(1).strip()
 
     body = tex[tex.find(r"\section{") : tex.find(r"\bibliographystyle")]
+    appendix_pos = body.find(r"\appendix")
 
-    # Pass 1: Collect citation order, figure labels, table labels, and equation labels
+    # Pass 1: Collect citation order, section/appendix labels, figure labels, table labels, and equation labels
     cite_order: dict[str, int] = {}
     for cm in re.finditer(r"\\cite\{([^}]*)\}", abs_raw + "\n" + body):
         for k in cm.group(1).split(","):
@@ -267,6 +270,20 @@ def build_pdf() -> Path:
                 cite_order[kk] = len(cite_order) + 1
 
     label_map: dict[str, str] = {}
+    sec_scan = 0
+    app_scan = 0
+    for sm in re.finditer(r"\\section\{", body):
+        _, sec_end = _extract_braced(body, sm.end() - 1)
+        if appendix_pos >= 0 and sm.start() > appendix_pos:
+            app_scan += 1
+            sec_id = chr(ord("A") + app_scan - 1)
+        else:
+            sec_scan += 1
+            sec_id = ROMAN[sec_scan]
+        lm_sec = re.match(r"\s*\\label\{([^}]*)\}", body[sec_end:])
+        if lm_sec:
+            label_map[lm_sec.group(1)] = sec_id
+
     fig_counter = 0
     for fm in re.finditer(r"\\begin\{figure\*?\}(?:\[[^\]]*\])?(.*?)\\end\{figure\*?\}", body, flags=re.S):
         fig_counter += 1
@@ -282,16 +299,26 @@ def build_pdf() -> Path:
             label_map[lm.group(1)] = ROMAN[tab_counter]
 
     eq_counter = 0
+    app_eq_counter = 0
 
-    def assign_eq_labels(match_blk: str, env_name: str) -> list[tuple[str, int | None]]:
-        nonlocal eq_counter
-        rows_out: list[tuple[str, int | None]] = []
-        if "pmatrix" in match_blk:
+    def assign_eq_labels(match_blk: str, env_name: str, in_app: bool) -> list[tuple[str, str | None]]:
+        nonlocal eq_counter, app_eq_counter
+        rows_out: list[tuple[str, str | None]] = []
+
+        def _next_eq_str() -> str:
+            nonlocal eq_counter, app_eq_counter
+            if in_app:
+                app_eq_counter += 1
+                return f"A{app_eq_counter}"
             eq_counter += 1
+            return str(eq_counter)
+
+        if "pmatrix" in match_blk:
+            num_str = _next_eq_str()
             lm = re.search(r"\\label\{([^}]*)\}", match_blk)
             if lm:
-                label_map[lm.group(1)] = str(eq_counter)
-            rows_out.append((match_blk, eq_counter))
+                label_map[lm.group(1)] = num_str
+            rows_out.append((match_blk, num_str))
             return rows_out
 
         raw_rows = match_blk.split(r"\\") if env_name == "align" else [match_blk]
@@ -299,20 +326,20 @@ def build_pdf() -> Path:
             if not r.strip():
                 continue
             has_nonum = r"\nonumber" in r
-            num = None
+            num_str = None
             if not has_nonum:
-                eq_counter += 1
-                num = eq_counter
+                num_str = _next_eq_str()
             lm = re.search(r"\\label\{([^}]*)\}", r)
-            if lm and num is not None:
-                label_map[lm.group(1)] = str(num)
-            rows_out.append((r, num))
+            if lm and num_str is not None:
+                label_map[lm.group(1)] = num_str
+            rows_out.append((r, num_str))
         return rows_out
 
     # Pre-scan equation labels in exact document order
-    eq_blocks_parsed: list[list[tuple[str, int | None]]] = []
+    eq_blocks_parsed: list[list[tuple[str, str | None]]] = []
     for em in re.finditer(r"\\begin\{(equation|align)\}(.*?)\\end\{\1\}", body, flags=re.S):
-        eq_blocks_parsed.append(assign_eq_labels(em.group(2), em.group(1)))
+        in_app_eq = appendix_pos >= 0 and em.start() > appendix_pos
+        eq_blocks_parsed.append(assign_eq_labels(em.group(2), em.group(1), in_app_eq))
     eq_iter = iter(eq_blocks_parsed)
 
     def render_inline_text(s: str, math_size: float = 9.5) -> str:
@@ -472,13 +499,19 @@ def build_pdf() -> Path:
     body = re.sub(r"\\begin\{(enumerate|itemize)\}(.*?)\\end\{\1\}", _convert_list, body, flags=re.S)
 
     sec_num = 0
+    app_sec_num = 0
     subsec_num = 0
+    in_appendix = False
 
     def _convert_sec_arg(arg: str) -> str:
-        nonlocal sec_num, subsec_num
-        sec_num += 1
+        nonlocal sec_num, app_sec_num, subsec_num
         subsec_num = 0
         t_html = render_inline_text(arg.strip(), math_size=9.8)
+        if in_appendix:
+            app_sec_num += 1
+            app_letter = chr(ord("A") + app_sec_num - 1)
+            return stash_block(f'<h2 class="aps-sec">APPENDIX {app_letter}:&ensp;{t_html}</h2>')
+        sec_num += 1
         return stash_block(f'<h2 class="aps-sec">{ROMAN[sec_num]}.&ensp;{t_html}</h2>')
 
     def _convert_subsec_arg(arg: str) -> str:
@@ -489,16 +522,21 @@ def build_pdf() -> Path:
         return stash_block(f'<h3 class="aps-subsec">{letter}.&ensp;{t_html}</h3>')
 
     def replace_sections_and_subsections(src: str) -> str:
+        nonlocal in_appendix
         out_parts = []
         idx = 0
-        pat = re.compile(r"\\(section|subsection)\{")
+        pat = re.compile(r"\\(appendix)\b|\\(section|subsection)\{")
         while True:
             m = pat.search(src, idx)
             if not m:
                 out_parts.append(src[idx:])
                 break
             out_parts.append(src[idx : m.start()])
-            kind = m.group(1)
+            if m.group(1) == "appendix":
+                in_appendix = True
+                idx = m.end()
+                continue
+            kind = m.group(2)
             arg, end_pos = _extract_braced(src, m.end() - 1)
             if kind == "section":
                 out_parts.append(_convert_sec_arg(arg))
@@ -508,6 +546,8 @@ def build_pdf() -> Path:
         return "".join(out_parts)
 
     body = replace_sections_and_subsections(body)
+    # Strip standalone section/appendix \label{...} commands already recorded in label_map
+    body = re.sub(r"\\label\{[^}]*\}", "", body)
 
     # Convert remaining paragraphs
     paras_html = []
@@ -550,8 +590,17 @@ def build_pdf() -> Path:
         refs_li.append(f'<li id="ref-{idx}"><span class="ref-num">[{idx}]</span> {cite_str}.</li>')
 
     title_html = render_inline_text(title_raw, math_size=13.5)
-    author_html = tex_accents_to_unicode(author_raw)
-    affil_html = tex_accents_to_unicode(affil_raw).replace("{", "").replace("}", "")
+    if len(affils_raw) > 1:
+        sup_all = ",".join(str(i + 1) for i in range(len(affils_raw)))
+        author_html = f'{tex_accents_to_unicode(author_raw)}<sup class="affil-sup">{sup_all}</sup>'
+        affil_html = "".join(
+            f'<div class="affil-line"><sup class="affil-sup">{i + 1}</sup>'
+            f'{tex_accents_to_unicode(af).replace("{", "").replace("}", "")}</div>'
+            for i, af in enumerate(affils_raw)
+        )
+    else:
+        author_html = tex_accents_to_unicode(author_raw)
+        affil_html = tex_accents_to_unicode(affils_raw[0] if affils_raw else "").replace("{", "").replace("}", "")
     abs_html = render_inline_text(abs_raw, math_size=9.0)
     body_html = "".join(paras_html)
     # Expand any stashed blocks (such as display equations) nested inside list items
@@ -608,7 +657,17 @@ def build_pdf() -> Path:
     font-size: 8.8pt;
     font-style: italic;
     color: #333333;
-    margin-bottom: 2pt;
+    margin-bottom: 3pt;
+    line-height: 1.32;
+  }}
+  .affil-line {{
+    margin: 0.5pt 0;
+  }}
+  sup.affil-sup {{
+    font-size: 6.6pt;
+    font-style: normal;
+    line-height: 0;
+    margin-right: 1.2pt;
   }}
   .paper-email {{
     font-size: 8.3pt;

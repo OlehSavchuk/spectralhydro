@@ -32,6 +32,7 @@ from functools import partial
 import json
 import os
 from pathlib import Path
+import sys
 import time
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl")
@@ -352,6 +353,7 @@ def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str,
 
 
 def main() -> None:
+    only_g2 = "--only-g2" in sys.argv
     t_start = time.perf_counter()
     root_dir = Path(__file__).resolve().parents[1]
     docs_dir = root_dir / "docs" / "figures"
@@ -372,23 +374,24 @@ def main() -> None:
     # =========================================================================
     # 1. EoS Thermodynamics, Savchuk Susceptibilities & Retarded Wave Shells
     # =========================================================================
-    eos_continuum = {
-        "Conformal": TransportEOS(eta_over_s=0.10, zeta_over_s_max=0.0, eps_reg=1e-6),
-        "Lattice QCD": TransportEOS.lattice_qcd(eta_over_s=0.10, zeta_over_s_max=0.04, eps_reg=1e-6),
-        "Softened Critical": TransportEOS.soft_critical_qcd(eta_over_s=0.10, zeta_over_s_max=0.09, eps_reg=1e-6),
-    }
     eos_thermo = {}
     eos_susc = {}
     eos_shells = {}
-    print("\n[1/4] Evaluating HotQCD EoS, Savchuk susceptibilities (chi_EE, chi_PP), and 3D Green's shells...")
-    for label, eos_obj in eos_continuum.items():
-        eos_thermo[label] = evaluate_eos_thermodynamics(eos_obj, T_min_mev=115.0, T_max_mev=415.0)
-        eos_susc[label] = evaluate_savchuk_susceptibilities(eos_obj, T_min_mev=115.0, T_max_mev=415.0)
-        eos_shells[label] = compute_bjorken_spacetime_response_shell(eos_obj)
-        print(
-            f"  {label:18s} | min c_s^2 = {eos_thermo[label]['cs2_min']:.3f} at T = {eos_thermo[label]['T_cs2_min_mev']:.1f} MeV "
-            f"| max (e-3p)/T^4 = {eos_thermo[label]['trace_anomaly_max']:.2f} | r_s = {eos_shells[label]['sound_horizon_fm']:.2f} fm"
-        )
+    if not only_g2:
+        eos_continuum = {
+            "Conformal": TransportEOS(eta_over_s=0.10, zeta_over_s_max=0.0, eps_reg=1e-6),
+            "Lattice QCD": TransportEOS.lattice_qcd(eta_over_s=0.10, zeta_over_s_max=0.04, eps_reg=1e-6),
+            "Softened Critical": TransportEOS.soft_critical_qcd(eta_over_s=0.10, zeta_over_s_max=0.09, eps_reg=1e-6),
+        }
+        print("\n[1/4] Evaluating HotQCD EoS, Savchuk susceptibilities (chi_EE, chi_PP), and 3D Green's shells...")
+        for label, eos_obj in eos_continuum.items():
+            eos_thermo[label] = evaluate_eos_thermodynamics(eos_obj, T_min_mev=115.0, T_max_mev=415.0)
+            eos_susc[label] = evaluate_savchuk_susceptibilities(eos_obj, T_min_mev=115.0, T_max_mev=415.0)
+            eos_shells[label] = compute_bjorken_spacetime_response_shell(eos_obj)
+            print(
+                f"  {label:18s} | min c_s^2 = {eos_thermo[label]['cs2_min']:.3f} at T = {eos_thermo[label]['T_cs2_min_mev']:.1f} MeV "
+                f"| max (e-3p)/T^4 = {eos_thermo[label]['trace_anomaly_max']:.2f} | r_s = {eos_shells[label]['sound_horizon_fm']:.2f} fm"
+            )
 
     # =========================================================================
     # 2. 3+1D Continuation of Pratt & Kapusta FDT + Flow Bg v_1..v_4 vs. ALICE G_2
@@ -450,16 +453,17 @@ def main() -> None:
                 disable_transverse_flow_boost=True,
             )
 
-        pt_l = compute_alice_pt_centrality_point(
-            eos_lhc, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
-            n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
-        )
-        pt_c = compute_alice_pt_centrality_point(
-            eos_lhc_conf, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
-            n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
-        )
-        alice_pt_curve.append(pt_l)
-        alice_pt_conformal.append(pt_c)
+        if not only_g2:
+            pt_l = compute_alice_pt_centrality_point(
+                eos_lhc, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
+                n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
+            )
+            pt_c = compute_alice_pt_centrality_point(
+                eos_lhc_conf, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
+                n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
+            )
+            alice_pt_curve.append(pt_l)
+            alice_pt_conformal.append(pt_c)
 
         s4 = res_inc["by_sigma0"][4.0]
         a14 = [round(float(x), 5) for x in s4["harmonics_full_a1_a4"]]
@@ -469,63 +473,64 @@ def main() -> None:
             f"| sig_phi={s4['sigma_dphi']:.3f} | a1..a4={a14}"
         )
 
-    # =========================================================================
-    # 3. Soft vs. Harder 2D Ridge (with Background v_n) & ALICE 0-10% V_{1..4 Delta}(p_T)
-    # =========================================================================
-    print("\n[3/4] Computing 2D Soft vs. Harder Ridge (with background v_n) & ALICE 0-10% V_{1..4,Delta}(p_T)...")
-    gl_20_30_pb = optical_glauber_pbpb_3d(
-        7.60, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
-        nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
-    )
-    taus_20_30 = jnp.linspace(0.60, 8.2, 121, dtype=jnp.float32)
-    bg_20_30_pb = evolve_nonlinear_background(
-        eos_lhc, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
-    )
-    bg_20_30_conf = evolve_nonlinear_background(
-        eos_lhc_conf, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
-    )
-    ridge_soft = compute_two_particle_ridge_deta_dphi(
-        eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
-        pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
-    )
-    ridge_hard = compute_two_particle_ridge_deta_dphi(
-        eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
-        pt_window_gev=(0.50, 2.00), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
-    )
-    ridge_soft_conf = compute_two_particle_ridge_deta_dphi(
-        eos_lhc_conf, bg_20_30_conf, taus_20_30, gl_20_30_pb, box_lhc,
-        pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
-    )
-    eos_iso_010 = TransportEOS.lattice_qcd(eta_over_s=0.105, zeta_over_s_max=0.025, eps_reg=0.20)
-    alice_vn_010 = _compute_alice_0_10_isothermal_harmonics(eos_iso_010)
+    if not only_g2:
+        # =========================================================================
+        # 3. Soft vs. Harder 2D Ridge (with Background v_n) & ALICE 0-10% V_{1..4 Delta}(p_T)
+        # =========================================================================
+        print("\n[3/4] Computing 2D Soft vs. Harder Ridge (with background v_n) & ALICE 0-10% V_{1..4,Delta}(p_T)...")
+        gl_20_30_pb = optical_glauber_pbpb_3d(
+            7.60, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
+            nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
+        )
+        taus_20_30 = jnp.linspace(0.60, 8.2, 121, dtype=jnp.float32)
+        bg_20_30_pb = evolve_nonlinear_background(
+            eos_lhc, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
+        )
+        bg_20_30_conf = evolve_nonlinear_background(
+            eos_lhc_conf, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
+        )
+        ridge_soft = compute_two_particle_ridge_deta_dphi(
+            eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
+            pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
+            T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
+        )
+        ridge_hard = compute_two_particle_ridge_deta_dphi(
+            eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
+            pt_window_gev=(0.50, 2.00), etap_max=2.0, n_etap_bins=9, m_max=4,
+            T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
+        )
+        ridge_soft_conf = compute_two_particle_ridge_deta_dphi(
+            eos_lhc_conf, bg_20_30_conf, taus_20_30, gl_20_30_pb, box_lhc,
+            pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
+            T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
+        )
+        eos_iso_010 = TransportEOS.lattice_qcd(eta_over_s=0.105, zeta_over_s_max=0.025, eps_reg=0.20)
+        alice_vn_010 = _compute_alice_0_10_isothermal_harmonics(eos_iso_010)
 
-    # =========================================================================
-    # 4. 3+1D Adjoint Response Map & RHIC STAR 200 GeV Au+Au Centrality Sweep
-    # =========================================================================
-    print("\n[4/4] Computing 3+1D initial-state Frechet sensitivity map & STAR 200 GeV Au+Au curve...")
-    resp_20_30 = compute_3d_hydro_response_coefficients(
-        eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc, T_freezeout_cut=0.72, hypervisc_strength=0.04
-    )
-    eos_star_lqcd = TransportEOS.lattice_qcd(eta_over_s=0.12, zeta_over_s_max=0.04, eps_reg=0.20)
-    star_grid, star_box = (32, 32, 16), (34.0, 34.0, 12.0)
-    star_curve = []
-    for b_st, tf_st in zip(
-        STAR_200GEV_AUAU_DATA["b_fm"][::2],
-        [5.10, 4.55, 3.65, 2.95, 1.95],
-    ):
-        gl_st = optical_glauber_auau_3d(float(b_st), star_grid, star_box, kappa_eps=88.0, eps_floor=0.25, dtype=jnp.float32)
-        taus_st = jnp.linspace(0.60, float(tf_st), 73, dtype=jnp.float32)
-        bg_st = evolve_nonlinear_background(
-            eos_star_lqcd, gl_st.phi_init, taus_st, star_box,
-            use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.08,
+        # =========================================================================
+        # 4. 3+1D Adjoint Response Map & RHIC STAR 200 GeV Au+Au Centrality Sweep
+        # =========================================================================
+        print("\n[4/4] Computing 3+1D initial-state Frechet sensitivity map & STAR 200 GeV Au+Au curve...")
+        resp_20_30 = compute_3d_hydro_response_coefficients(
+            eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc, T_freezeout_cut=0.72, hypervisc_strength=0.04
         )
-        st_pt = compute_star_centrality_point(
-            eos_star_lqcd, bg_st, taus_st, gl_st, star_box, T_freezeout_cut=0.72, flux_tube_kappa=0.96, hypervisc_strength=0.08
-        )
-        star_curve.append(st_pt)
+        eos_star_lqcd = TransportEOS.lattice_qcd(eta_over_s=0.12, zeta_over_s_max=0.04, eps_reg=0.20)
+        star_grid, star_box = (32, 32, 16), (34.0, 34.0, 12.0)
+        star_curve = []
+        for b_st, tf_st in zip(
+            STAR_200GEV_AUAU_DATA["b_fm"][::2],
+            [5.10, 4.55, 3.65, 2.95, 1.95],
+        ):
+            gl_st = optical_glauber_auau_3d(float(b_st), star_grid, star_box, kappa_eps=88.0, eps_floor=0.25, dtype=jnp.float32)
+            taus_st = jnp.linspace(0.60, float(tf_st), 73, dtype=jnp.float32)
+            bg_st = evolve_nonlinear_background(
+                eos_star_lqcd, gl_st.phi_init, taus_st, star_box,
+                use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.08,
+            )
+            st_pt = compute_star_centrality_point(
+                eos_star_lqcd, bg_st, taus_st, gl_st, star_box, T_freezeout_cut=0.72, flux_tube_kappa=0.96, hypervisc_strength=0.08
+            )
+            star_curve.append(st_pt)
 
     # =========================================================================
     # FIGURE A: 3+1D Savchuk (2025) & Kapusta FDT Continuation vs. ALICE G_2 Data
@@ -560,7 +565,7 @@ def main() -> None:
     cbAa = figA.colorbar(sA, ax=axAa, shrink=0.58, pad=0.14)
     cbAa.set_label(r"$10^3\,G_2^{\mathrm{CI}}(\Delta\eta,\Delta\varphi)$")
 
-    # Panel (b): Direct 3+1D Continuation of Pratt + Kapusta FDT (+ Bg v_1..v_4) vs. ALICE 0-5% Data
+    # Panel (b): Direct 3+1D Pratt Continuation (+ Bg v_1..v_4) vs. ALICE 0-5% Data (Main Text: No Kapusta)
     axAb = figA.add_subplot(gsA[0, 1])
     # ALICE 0-5% baseline subtraction B at |Delta eta| -> max (within ALICE quoted delta B = 6.9e-4)
     B_alice_05 = 7.6e-4
@@ -577,6 +582,8 @@ def main() -> None:
         label=r"ALICE 0--5% Pb+Pb 2.76 TeV ($G_2^{\mathrm{CI}} - B$)",
     )
     s4_05 = g2_05["by_sigma0"][4.0]
+    s2_05 = g2_05["by_sigma0"][2.0]
+    s8_05 = g2_05["by_sigma0"][8.0]
     B_mod_05 = float(s4_05["g2_deta_bg_flow"][-1])
     axAb.plot(
         deta_g, 1e4 * (s4_05["g2_deta_full"] - B_mod_05),
@@ -584,23 +591,23 @@ def main() -> None:
         label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{1D}}}}={s4_05['sigma_deta_1d_with_bg']:.2f}$)",
     )
     axAb.plot(
+        deta_g, 1e4 * (s8_05["g2_deta_full"] - float(s8_05["g2_deta_bg_flow"][-1])),
+        color="#9467bd", lw=2.0, ls="--",
+        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=8$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{2D}}}}={s8_05['sigma_deta']:.2f}$)",
+    )
+    axAb.plot(
+        deta_g, 1e4 * (s2_05["g2_deta_full"] - float(s2_05["g2_deta_bg_flow"][-1])),
+        color="#2ca02c", lw=2.0, ls=":",
+        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=2$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{2D}}}}={s2_05['sigma_deta']:.2f}$)",
+    )
+    axAb.plot(
         deta_g, 1e4 * s4_05["g2_deta_net"],
         color="#17becf", lw=2.1, ls="-.",
         label=f"3+1D Pratt Flow-Sub ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{2D}}}}={s4_05['sigma_deta']:.2f}$)",
     )
     axAb.plot(
-        deta_g, 1e4 * (g2_05["by_sigma0"][8.0]["g2_deta_full"] - float(g2_05["by_sigma0"][8.0]["g2_deta_bg_flow"][-1])),
-        color="#9467bd", lw=1.9, ls="--",
-        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=8$)",
-    )
-    axAb.plot(
-        deta_g, 1e4 * (s4_05["g2_deta_kapusta_full_no_preeq"] - B_mod_05),
-        color="#2ca02c", lw=2.3, ls="-",
-        label=f"3+1D Kapusta--FDT + Bg $v_1..v_4$ ($\\delta\\Phi_0=0$, $\\sigma_{{\\Delta\\eta}}={g2_05['sigma_deta_kapusta']:.2f}$)",
-    )
-    axAb.plot(
         deta_g, 1e4 * g2_0_5_noboost["by_sigma0"][4.0]["g2_deta_net"],
-        color="#ff7f0e", lw=1.9, ls=":",
+        color="#ff7f0e", lw=1.9, ls="--",
         label=r"No Radial Boost ($u_\perp = 0$, $\sigma_0^\eta = 4$)",
     )
     axAb.plot(
@@ -613,7 +620,7 @@ def main() -> None:
     axAb.set_ylim(-2.4, 10.6)
     axAb.set_xlabel(r"Relative Pseudorapidity $\Delta\eta$")
     axAb.set_ylabel(r"Near-Side $10^4\,[G_2(\Delta\eta) - B]$ ($|\Delta\varphi| < \pi/2$)")
-    axAb.set_title("(b) 3+1D Pratt vs. Kapusta--FDT (+ Bg $v_n$) vs. ALICE 0--5%")
+    axAb.set_title("(b) 3+1D Pratt Continuation (+ Bg $v_n$) vs. ALICE 0--5%")
     axAb.grid(True, alpha=0.28)
     axAb.legend(loc="upper right", fontsize=7.2, framealpha=0.93, ncol=1)
 
@@ -695,10 +702,9 @@ def main() -> None:
     axAd.plot(np_mod, sig_eta_soft, "^--", color="#9467bd", lw=1.9, ms=4.3, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\eta}$")
     axAd.plot(np_mod, sig_phi_sav, "s-", color="#d62728", lw=2.5, ms=4.5, label=r"3+1D Radial-Focused $\sigma_{\Delta\varphi}$")
     axAd.plot(np_mod, sig_phi_soft, "v:", color="#ff7f0e", lw=1.9, ms=4.3, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\varphi}$")
-    axAd.plot(np_mod, sig_eta_kap, "d-.", color="#2ca02c", lw=2.0, ms=4.3, label=r"3+1D Kapusta--FDT $\sigma_{\Delta\eta}$")
 
     axAd.set_xlim(0.0, 405.0)
-    axAd.set_ylim(0.28, 1.14)
+    axAd.set_ylim(0.38, 1.14)
     axAd.set_xlabel(r"Participating Nucleons $\langle N_{\mathrm{part}}\rangle$")
     axAd.set_ylabel(r"Near-Side Widths $\sigma_{\Delta\eta}$ & $\sigma_{\Delta\varphi}$ [rad]")
     axAd.set_title("(d) Viscous Broadening & Flow-Subtracted vs. 1D Widths")
@@ -712,6 +718,115 @@ def main() -> None:
     ]:
         figA.savefig(out_p, dpi=220, bbox_inches="tight")
     plt.close(figA)
+
+    # =========================================================================
+    # APPENDIX FIGURE: Pratt Susceptibility-Cooling vs. Kapusta-Muller-Stephanov FDT
+    # =========================================================================
+    figApp, (axApp1, axApp2) = plt.subplots(1, 2, figsize=(13.8, 5.2))
+    figApp.subplots_adjust(wspace=0.24)
+
+    axApp1.errorbar(
+        ALICE_276TEV_G2_DATA["deta_0_5"],
+        1e4 * (ALICE_276TEV_G2_DATA["g2_deta_0_5"] - B_alice_05),
+        yerr=1e4 * ALICE_276TEV_G2_DATA["g2_deta_0_5_err"],
+        fmt="o",
+        color="#d62728",
+        ms=4.6,
+        capsize=2.2,
+        lw=1.2,
+        zorder=6,
+        label=r"ALICE 0--5% Pb+Pb 2.76 TeV ($G_2^{\mathrm{CI}} - B$)",
+    )
+    axApp1.plot(
+        deta_g, 1e4 * (s4_05["g2_deta_full"] - B_mod_05),
+        color="#1f77b4", lw=2.7, ls="-",
+        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{1D}}}}={s4_05['sigma_deta_1d_with_bg']:.2f}$)",
+    )
+    axApp1.plot(
+        deta_g, 1e4 * s4_05["g2_deta_net"],
+        color="#17becf", lw=2.0, ls="-.",
+        label=f"3+1D Pratt Flow-Sub ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{2D}}}}={s4_05['sigma_deta']:.2f}$)",
+    )
+    g2_kap_with_tau0_full = (
+        g2_05["g2_deta_kapusta_distinct"]
+        + s4_05["g2_deta_preeq"]
+        + g2_05["g2_deta_decay"]
+        + s4_05["g2_deta_bg_flow"]
+    )
+    axApp1.plot(
+        deta_g, 1e4 * (g2_kap_with_tau0_full - B_mod_05),
+        color="#9467bd", lw=2.1, ls="--",
+        label=r"3+1D Kapusta--FDT + $\Sigma(\tau_0)$ Balanced + Bg $v_1..v_4$ ($\sigma_0^\eta=4$)",
+    )
+    axApp1.plot(
+        deta_g, 1e4 * (s4_05["g2_deta_kapusta_full_no_preeq"] - B_mod_05),
+        color="#2ca02c", lw=2.4, ls="-",
+        label=f"3+1D Kapusta--FDT + Bg $v_1..v_4$ ($\\delta\\Phi(\\tau_0)=0$, $\\sigma_{{\\Delta\\eta}}={g2_05['sigma_deta_kapusta']:.2f}$)",
+    )
+    axApp1.plot(
+        deta_g, 1e4 * g2_05["g2_deta_kapusta_plus_decay"],
+        color="#2ca02c", lw=1.8, ls=":",
+        label=r"3+1D Kapusta--FDT Flow-Sub ($\delta\Phi(\tau_0)=0$, local trough)",
+    )
+    axApp1.plot(
+        deta_g, 1e4 * s4_05["g2_deta_preeq"],
+        color="#7f7f7f", lw=1.6, ls="--",
+        label=r"Initial $\tau_0$ Balancing $C_{AB}^0(\Delta\eta)$ ($\sigma_0^\eta=4$)",
+    )
+    axApp1.axhline(0.0, color="black", lw=0.8, alpha=0.45)
+    axApp1.set_xlim(-1.62, 1.62)
+    axApp1.set_ylim(-2.6, 10.6)
+    axApp1.set_xlabel(r"Relative Pseudorapidity $\Delta\eta$")
+    axApp1.set_ylabel(r"Near-Side $10^4\,[G_2(\Delta\eta) - B]$ ($|\Delta\varphi| < \pi/2$)")
+    axApp1.set_title("(a) 0--5% Pb+Pb: Pratt vs. Kapusta--FDT ($\\delta\\Phi(\\tau_0)=0$ vs. $\\Sigma(\\tau_0)$)")
+    axApp1.grid(True, alpha=0.28)
+    axApp1.legend(loc="upper right", fontsize=7.0, framealpha=0.93)
+
+    axApp2.errorbar(
+        ALICE_276TEV_G2_DATA["n_part"],
+        ALICE_276TEV_G2_DATA["sigma_deta_1d"],
+        yerr=ALICE_276TEV_G2_DATA["sigma_deta_1d_err"],
+        fmt="o", mfc="none", mec="#17becf", ecolor="#17becf", ms=5.0, capsize=2.2,
+        label=r"ALICE $\sigma_{\Delta\eta}^{\mathrm{1D}}$ (unsub. bg $v_n$)",
+    )
+    axApp2.errorbar(
+        ALICE_276TEV_G2_DATA["n_part"],
+        ALICE_276TEV_G2_DATA["sigma_deta_2d"],
+        yerr=[ALICE_276TEV_G2_DATA["sigma_deta_2d_err_minus"], ALICE_276TEV_G2_DATA["sigma_deta_2d_err_plus"]],
+        fmt="o", color="#1f77b4", ms=5.0, capsize=2.5,
+        label=r"ALICE $\sigma_{\Delta\eta}^{\mathrm{2D}}$ ($v_1..v_6$ fit)",
+    )
+    axApp2.plot(
+        np_mod, sig_eta_1d_bg, "o--", color="#17becf", lw=2.1, ms=4.5,
+        label=r"3+1D Pratt + Bg $v_n$ ($\sigma_{\Delta\eta}^{\mathrm{1D}}$, $\sigma_0^\eta=4$)",
+    )
+    axApp2.plot(
+        np_mod, sig_eta_sav, "o-", color="#1f77b4", lw=2.5, ms=4.7,
+        label=r"3+1D Pratt Flow-Sub ($\sigma_{\Delta\eta}^{\mathrm{2D}}$, $\sigma_0^\eta=4$)",
+    )
+    axApp2.plot(
+        np_mod, sig_eta_kap, "d-.", color="#2ca02c", lw=2.3, ms=4.7,
+        label=r"3+1D Kapusta--FDT ($\delta\Phi(\tau_0)=0$, no $\tau_0$ ensemble)",
+    )
+    axApp2.set_xlim(0.0, 405.0)
+    axApp2.set_ylim(0.24, 1.12)
+    axApp2.set_xlabel(r"Participating Nucleons $\langle N_{\mathrm{part}}\rangle$")
+    axApp2.set_ylabel(r"Longitudinal Correlation Width $\sigma_{\Delta\eta}$")
+    axApp2.set_title("(b) Centrality Evolution of $\\sigma_{\\Delta\\eta}$: Pratt vs. Kapusta--FDT")
+    axApp2.grid(True, alpha=0.28)
+    axApp2.legend(loc="upper left", fontsize=7.6, framealpha=0.93)
+
+    for out_p in [
+        docs_dir / "appendix_kapusta_vs_pratt.png",
+        paper_dir / "appendix_kapusta_vs_pratt.png",
+        paper_dir / "appendix_kapusta_vs_pratt.pdf",
+    ]:
+        figApp.savefig(out_p, dpi=220, bbox_inches="tight")
+    plt.close(figApp)
+
+    if only_g2:
+        print(f"\nSaved updated main-text G_2 figure & Appendix A Kapusta-vs-Pratt figure ({time.perf_counter() - t_start:.1f}s).")
+        return
 
     # =========================================================================
     # FIGURE B: Softer-Particle 2D Ridge & ALICE 2.76 TeV Soft-to-Hard V_{n,Delta}

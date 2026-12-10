@@ -5,7 +5,8 @@ FIGS = figures/bjorken_pt_rapidity_correlator.png \
        figures/star_200gev_pt_comparison.pdf \
        figures/eos_and_hydro_responses.pdf \
        figures/lhc_g2_savchuk_kapusta_continuation.pdf \
-       figures/soft_ridge_deta_dphi.pdf
+       figures/soft_ridge_deta_dphi.pdf \
+       figures/appendix_kapusta_vs_pratt.pdf
 
 all: $(MAIN).pdf
 
