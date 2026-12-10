@@ -244,17 +244,19 @@ def format_citation_ranges(nums: list[int]) -> str:
     return ",".join(ranges)
 
 
-def build_pdf() -> Path:
+def build_pdf(tex_filename: str = "main.tex", out_filename: str = "main.pdf") -> Path:
     paper_dir = Path(__file__).resolve().parent
-    tex_src = (paper_dir / "main.tex").read_text(encoding="utf-8")
+    tex_src = (paper_dir / tex_filename).read_text(encoding="utf-8")
     bib_db = parse_bibtex(paper_dir / "references.bib")
     renderer = TeXMathRenderer()
 
     # Strip LaTeX comments
     tex_lines = [re.sub(r"(?<!\\)%.*$", "", line) for line in tex_src.splitlines()]
     tex = "\n".join(tex_lines)
+    is_supp = r"S\arabic{equation}" in tex or tex_filename.startswith("supp")
+    s_pref = "S" if is_supp else ""
 
-    # Extract preamble metadata & abstract
+    # Extract preamble metadata & optional abstract
     docclass_m = re.search(r"\\documentclass\[([^\]]*)\]", tex)
     is_prl = bool(docclass_m and "prl" in docclass_m.group(1))
     journal_name = "APS Physical Review Letters" if is_prl else "APS Physical Review C"
@@ -265,7 +267,8 @@ def build_pdf() -> Path:
     affils_raw = [
         m.group(1).strip() for m in re.finditer(r"\\affiliation\{((?:[^{}]|\{[^{}]*\})*)\}", tex, flags=re.S)
     ]
-    abs_raw = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", tex, flags=re.S).group(1).strip()
+    abs_m = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", tex, flags=re.S)
+    abs_raw = abs_m.group(1).strip() if abs_m else ""
 
     mt_idx = tex.find(r"\maketitle")
     body_start = (mt_idx + len(r"\maketitle")) if mt_idx >= 0 else tex.find(r"\section{")
@@ -286,6 +289,15 @@ def build_pdf() -> Path:
             if kk and kk not in cite_order:
                 cite_order[kk] = len(cite_order) + 1
 
+    # Also include any \cite{...} inside bibliography notes (e.g. @misc{SuppMat})
+    for key in list(cite_order.keys()):
+        nt = bib_db.get(key, {}).get("note", "")
+        for cm in re.finditer(r"\\cite\{([^}]*)\}", nt):
+            for k in cm.group(1).split(","):
+                kk = k.strip()
+                if kk and kk not in cite_order:
+                    cite_order[kk] = len(cite_order) + 1
+
     label_map: dict[str, str] = {}
     sec_scan = 0
     app_scan = 0
@@ -298,7 +310,7 @@ def build_pdf() -> Path:
             app_sections.append((sm.start(), sec_id))
         else:
             sec_scan += 1
-            sec_id = ROMAN[sec_scan]
+            sec_id = f"S{sec_scan}" if is_supp else ROMAN[sec_scan]
         lm_sec = re.match(r"\s*\\label\{([^}]*)\}", body[sec_end:])
         if lm_sec:
             label_map[lm_sec.group(1)] = sec_id
@@ -308,7 +320,7 @@ def build_pdf() -> Path:
         fig_counter += 1
         lm = re.search(r"\\label\{([^}]*)\}", fm.group(1))
         if lm:
-            label_map[lm.group(1)] = str(fig_counter)
+            label_map[lm.group(1)] = f"{s_pref}{fig_counter}"
 
     tab_counter = 0
     for tm in re.finditer(r"\\begin\{table\*?\}(?:\[[^\]]*\])?(.*?)\\end\{table\*?\}", body, flags=re.S):
@@ -330,7 +342,7 @@ def build_pdf() -> Path:
                 app_eq_counters[app_prefix] = app_eq_counters.get(app_prefix, 0) + 1
                 return f"{app_prefix}{app_eq_counters[app_prefix]}"
             eq_counter += 1
-            return str(eq_counter)
+            return f"{s_pref}{eq_counter}"
 
         if "pmatrix" in match_blk:
             num_str = _next_eq_str()
@@ -465,8 +477,8 @@ def build_pdf() -> Path:
         cap_html = render_inline_text(cap_raw, math_size=8.6)
         return stash_block(
             f'<figure class="{fig_cls}">'
-            f'<img src="file://{img_path}" alt="Figure {fig_idx}"/>'
-            f'<figcaption><b>FIG. {fig_idx}.</b> {cap_html}</figcaption>'
+            f'<img src="file://{img_path}" alt="Figure {s_pref}{fig_idx}"/>'
+            f'<figcaption><b>FIG. {s_pref}{fig_idx}.</b> {cap_html}</figcaption>'
             f"</figure>"
         )
 
@@ -538,7 +550,8 @@ def build_pdf() -> Path:
             app_letter = chr(ord("A") + app_sec_num - 1)
             return stash_block(f'<h2 class="aps-sec">APPENDIX {app_letter}:&ensp;{t_html}</h2>')
         sec_num += 1
-        return stash_block(f'<h2 class="aps-sec">{ROMAN[sec_num]}.&ensp;{t_html}</h2>')
+        sec_lbl = f"S{sec_num}" if is_supp else ROMAN[sec_num]
+        return stash_block(f'<h2 class="aps-sec">{sec_lbl}.&ensp;{t_html}</h2>')
 
     def _convert_subsec_arg(arg: str) -> str:
         nonlocal subsec_num
@@ -601,6 +614,10 @@ def build_pdf() -> Path:
     refs_li = []
     for key, idx in sorted(cite_order.items(), key=lambda kv: kv[1]):
         entry = bib_db.get(key, {})
+        if not entry.get("journal") and entry.get("note"):
+            note_html = render_inline_text(entry["note"].rstrip("."), math_size=8.2)
+            refs_li.append(f'<li id="ref-{idx}"><span class="ref-num">[{idx}]</span> {note_html}.</li>')
+            continue
         authors = format_authors_aps(entry.get("author", key), entry.get("collaboration", ""))
         jrn = tex_accents_to_unicode(entry.get("journal", "").replace("{", "").replace("}", ""))
         vol = entry.get("volume", "")
@@ -628,6 +645,7 @@ def build_pdf() -> Path:
         author_html = tex_accents_to_unicode(author_raw)
         affil_html = tex_accents_to_unicode(affils_raw[0] if affils_raw else "").replace("{", "").replace("}", "")
     abs_html = render_inline_text(abs_raw, math_size=9.0)
+    abs_block_html = f'<div class="paper-abstract">{abs_html}</div>' if abs_raw else ""
     body_html = "".join(paras_html)
     # Expand any stashed blocks (such as display equations) nested inside list items
     for _ in range(3):
@@ -910,7 +928,7 @@ def build_pdf() -> Path:
     <div class="paper-author">{author_html}</div>
     <div class="paper-affil">{affil_html}</div>
     <div class="paper-email">Electronic address: <code>{html.escape(email_raw)}</code></div>
-    <div class="paper-abstract">{abs_html}</div>
+    {abs_block_html}
   </div>
   <div class="twocol">
     {body_html}
@@ -923,7 +941,7 @@ def build_pdf() -> Path:
 </html>
 """
 
-    out_pdf = paper_dir / "main.pdf"
+    out_pdf = paper_dir / out_filename
     with tempfile.TemporaryDirectory(prefix="spectralhydro_pdf_") as tmpd:
         tmp_path = Path(tmpd)
         html_file = tmp_path / "paper.html"
@@ -949,4 +967,6 @@ def build_pdf() -> Path:
 
 
 if __name__ == "__main__":
-    build_pdf()
+    build_pdf("main.tex", "main.pdf")
+    if (Path(__file__).resolve().parent / "supplemental.tex").exists():
+        build_pdf("supplemental.tex", "supplemental.pdf")

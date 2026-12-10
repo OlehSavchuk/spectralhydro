@@ -1,0 +1,74 @@
+\documentclass[twocolumn,floatfix,superscriptaddress,nofootinbib,prl]{revtex4-2}
+
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+
+\newcommand{\mean}[1]{\langle #1 \rangle}
+\renewcommand{\theequation}{S\arabic{equation}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thesection}{S\arabic{section}}
+
+\begin{document}
+
+\title{Supplemental Material: Transverse momentum correlations and collective flow in (3+1)D fluctuating relativistic hydrodynamics}
+
+\author{Oleh Savchuk}
+\email{savchuk@frib.msu.edu}
+\affiliation{International Research Laboratory on Nuclear Physics and Astrophysics, Michigan State University and CNRS, East Lansing, MI 48824, USA}
+
+\date{\today}
+
+\maketitle
+
+\section{Comparison with the Kapusta--M\"uller--Stephanov FDT Formulation}
+\label{sec:kapusta}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/appendix_kapusta_vs_pratt.pdf}
+    \caption{Near-side $G_2(\Delta\eta)$ in $0\text{--}5\%$ $\mathrm{PbPb}$ at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ comparing the (3+1)D Pratt susceptibility-cooling calculation ($\sigma_0^\eta = 4$) with the Kapusta--M\"uller--Stephanov FDT formulation initialized from $\delta\Phi(\tau_0)=0$ or supplied with balanced initial susceptibilities $\mathbf{\Sigma}(\tau_0)$ against ALICE data~\cite{ALICE:2019g2} (a), and corresponding centrality dependence of $\sigma_{\Delta\eta}$ (b).}
+    \label{fig:supp_kapusta}
+\end{figure*}
+
+In the stochastic hydrodynamic formulation of Kapusta, M\"uller, and Stephanov~\cite{Kapusta:2011gt}, thermal stress noise $\xi^{\mu\nu}$ and $\xi_\Pi$ in the causal Israel-Stewart equations propagates from an initial equal-time covariance $\mathbf{\Sigma}(\tau_0)$ according to
+\begin{equation}
+    \mathbf{\Sigma}(\tau_f) = \mathbf{G}(\tau_f,\tau_0)\,\mathbf{\Sigma}(\tau_0)\,\mathbf{G}^\dagger(\tau_f,\tau_0) + \int_{\tau_0}^{\tau_f}\!d\tau\,\mathbf{G}(\tau_f,\tau)\,\mathbf{B}\mathbf{Q}_{\mathrm{LRF}}\mathbf{B}^T\mathbf{G}^\dagger(\tau_f,\tau). \label{eq:kapusta_integral}
+\end{equation}
+Because the Fluctuation-Dissipation Theorem (FDT) noise variance $\mathbf{Q}_{\mathrm{LRF}}$ renders the local grand-canonical equilibrium covariance $\mathbf{\Sigma}_{\mathrm{eq}}(\tau)$ a stationary point of the linearized Israel-Stewart Lyapunov operator on a static background, integrating by parts along an expanding (3+1)D trajectory yields the exact identity
+\begin{align}
+    &\mathbf{G}(\tau_f,\tau_0)\,\mathbf{\Sigma}_{\mathrm{eq}}(\tau_0)\,\mathbf{G}^\dagger(\tau_f,\tau_0) + \int_{\tau_0}^{\tau_f}\!d\tau\,\mathbf{G}(\tau_f,\tau)\,\mathbf{B}\mathbf{Q}_{\mathrm{LRF}}\mathbf{B}^T\mathbf{G}^\dagger(\tau_f,\tau) \nonumber\\
+    &\qquad = \mathbf{\Sigma}_{\mathrm{eq}}(\tau_f) + \mathbf{C}'_{\mathrm{cooling}}(\tau_f), \label{eq:fdt_pratt_identity}
+\end{align}
+where $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_f)$ represents single-particle self-correlations excluded from distinct pairs and $\mathbf{C}'_{\mathrm{cooling}}(\tau_f)$ is the distinct-pair hydrodynamic balancing correlation sourced by $-\nabla_\mu[\chi_{AB}(T)u^\mu]$ in the main Letter~\cite{Pratt:2017oyf,Savchuk:2023prc,Savchuk:2024g2}.
+
+As shown in Fig.~\ref{fig:supp_kapusta}, initializing Eq.~\eqref{eq:kapusta_integral} with vanishing initial fluctuations ($\delta\Phi_0 = 0$) produces nearly the same zero-lag amplitude ($5.57\times 10^{-4}$) as Pratt ($5.76\times 10^{-4}$), confirming their common FDT normalization, but local momentum conservation of derivative stress kicks $D_\mu\xi^{\mu\nu}$ creates negative compensating wings around $|\Delta\eta| \approx 1.0$, narrowing $\sigma_{\Delta\eta}$ to $0.29$. Supplying the balanced initial thermal ensemble $\mathbf{\Sigma}(\tau_0) = \mathbf{\Sigma}_{\mathrm{eq}}(\tau_0)\delta(\Delta\eta_s) + \mathbf{C}^0(\Delta\eta_s;\sigma_0^\eta)$ and subtracting $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_f)$ removes the $|\Delta\eta|\approx 1.0$ trough and converges onto Pratt for all hydrodynamically resolved separations $|\Delta\eta| \gtrsim 0.8$ [dotted curve in Fig.~\ref{fig:supp_kapusta}(a)]. At sub-grid separations $|\Delta\eta| \lesssim 2\Delta\eta_s$, subtracting an undamped $\tau_f$ grid-delta $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_f)$ from hyperviscously evolved modes over-subtracts ultraviolet modes near $\Delta\eta = 0$, demonstrating the numerical advantage of integrating Pratt's cooling source directly.
+
+\section{Spectral Local-Rest-Frame and Backward Adjoint Algorithm}
+\label{sec:algorithms}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/appendix_algorithm_verification.pdf}
+    \caption{Relative 3+1D Milne Green's function error versus spatial grid points per axis $N$ comparing Fourier spectral collocation against fourth-order and second-order finite differences (a), and quadratic $\mathcal{O}(\Delta\tau^2)$ convergence of 3+1D nonlinear Milne work-energy conservation across proper-time grid resolutions $N_\tau$ (b).}
+    \label{fig:supp_algorithm}
+\end{figure*}
+
+Projecting the causal Israel-Stewart equations~\cite{Israel:1979wp,Denicol:2012cn} onto the orthonormal Milne tetrad $(e_{\hat{\tau}},e_{\hat{x}},e_{\hat{y}},e_{\hat{\eta}}) = (\partial_\tau,\partial_x,\partial_y,\tau^{-1}\partial_{\eta_s})$ eliminates $\tau^{\pm 2}$ metric factors, leaving $\omega_{\hat{\eta}\ \hat{\tau}}^{\ \hat{\eta}} = \omega_{\hat{\eta}\ \hat{\eta}}^{\ \hat{\tau}} = 1/\tau$. On an arbitrary 3+1D velocity field $u^{\hat{a}} = (\gamma,\mathbf{u})$, orthogonality $u_{\hat{a}}\pi^{\hat{a}\hat{b}} = 0$ and tracelessness $\pi^{\hat{a}}_{\ \hat{a}} = 0$ are satisfied identically by expanding $\pi^{\hat{a}\hat{b}}$ in the local rest frame via the canonical Lorentz boost $\Lambda^{\hat{\tau}}_{\ \tilde{k}} = u_k$, $\Lambda^{\hat{i}}_{\ \tilde{k}} = \delta^i_k + u^i u_k/(1+\gamma)$:
+\begin{equation}
+    \pi^{\hat{a}\hat{b}} = \Lambda^{\hat{a}}_{\ \tilde{k}}\Lambda^{\hat{b}}_{\ \tilde{l}}\sum_{A=0}^{4}\tilde{\pi}_A T_A^{\tilde{k}\tilde{l}}, \label{eq:lrf_shear}
+\end{equation}
+with five fixed orthonormal symmetric traceless $3\times 3$ matrices $\{T_A\}_{A=0}^4$. Retaining all implicit $\partial_\tau\mathbf{u}$ terms inside $\theta$, $\sigma^{\mu\nu}$, and Thomas-Wigner precession yields a pointwise $10\times 10$ quasilinear system $\mathcal{E}(\Phi,\tau)\,\partial_\tau\Phi = \mathcal{R}(\Phi,\nabla\Phi;\tau) + \boldsymbol{\eta}_{\mathrm{raw}}$ for the 10 unconstrained fields $\Phi = (\epsilon, u^{\hat{x}}, u^{\hat{y}}, u^{\hat{\eta}}, \Pi, \tilde{\pi}_0,\dots,\tilde{\pi}_4)^T$, evolved pseudo-spectrally via 3D fast Fourier transforms and second-order Exponential Time Differencing~\cite{Cox:2002etd} (and via parity-split $7\times 7 \oplus 3\times 3$ fourth-order Magnus--Van Loan matrix exponentials~\cite{VanLoan:1978} around homogeneous Bjorken flow). Because the top four rows of $\mathcal{E}(\Phi_0)$ equal $\mathbf{J}_T = \partial T^{\hat{\tau}\hat{b}}/\partial\Phi$ while $\mathbf{B}_{\mathrm{raw}}$ vanishes in its top four rows, $\mathbf{B}(\Phi_0) = \mathcal{E}(\Phi_0)^{-1}\mathbf{B}_{\mathrm{raw}}(\Phi_0)$ enforces local energy-momentum conservation $\mathbf{J}_T\mathbf{B}(\Phi_0)\boldsymbol{\xi} = \mathbf{0}$ to $<3\times 10^{-15}$ on every stochastic kick, while global Milne work-energy $E(\tau) + W_L(\tau) = \tau\int d^3x\,T^{\hat{\tau}\hat{\tau}} + \int_{\tau_0}^\tau d\tau'\int d^3x\,T^{\hat{\eta}\hat{\eta}}$ converges quadratically with $\Delta\tau$ [Fig.~\ref{fig:supp_algorithm}(b)].
+
+Rather than storing dense four-point propagators $G_{AA'}(\mathbf{x}_1,\mathbf{x}_2;\tau_f,\tau)$ or sampling $10^4\text{--}10^6$ noisy Langevin events, we represent $K$ linearized Cooper-Frye observables as $O_a = \mean{\mathbf{w}_a,\delta\Phi(\tau_f)}$ and propagate $K$ backward discrete-adjoint fields $\mathbf{g}_a(\tau) = \mathbf{G}^\dagger(\tau_f,\tau)\mathbf{w}_a$ from $\tau_f \to \tau_0$ in a single reverse-mode automatic-differentiation pass:
+\begin{align}
+    \mean{O_a O_b} &= \mean{\mathbf{g}_a(\tau_0), \mathbf{\Sigma}_{\mathrm{init}}(\tau_0)\,\mathbf{g}_b(\tau_0)} \nonumber\\
+    &\quad + \int_{\tau_0}^{\tau_f}\!d\tau \int d^3x\,\mathbf{g}_a^T(\tau,\mathbf{x})\,\mathcal{Q}_{\mathrm{source}}(\Phi_0)\,\mathbf{g}_b(\tau,\mathbf{x}). \label{eq:master_adjoint}
+\end{align}
+Spectral spatial exponential convergence [Fig.~\ref{fig:supp_algorithm}(a)] reduces the required 3D grid size by three orders of magnitude relative to second-order finite differences, allowing each 3+1D centrality point to be evaluated with zero statistical noise in $\sim 5\text{--}50\ \mathrm{s}$ on a single GPU.
+
+\bibliographystyle{apsrev4-2}
+\bibliography{references}
+
+\end{document}

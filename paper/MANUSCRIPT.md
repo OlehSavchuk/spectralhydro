@@ -5,7 +5,7 @@
 `savchuk@frib.msu.edu`
 
 > [!NOTE]
-> Overleaf / APS *Physical Review Letters* (`revtex4-2` `prl`) LaTeX source is located in [`paper/main.tex`](main.tex) with bibliography [`paper/references.bib`](references.bib), compiled PDF [`paper/main.pdf`](main.pdf), and Savchuk-style figures (at most 3 curves + data per panel) in [`paper/figures/`](figures/).
+> Overleaf / APS *Physical Review Letters* (`revtex4-2` `prl`) LaTeX sources are located in [`paper/main.tex`](main.tex) and [`paper/supplemental.tex`](supplemental.tex), with compiled PDFs [`paper/main.pdf`](main.pdf) and [`paper/supplemental.pdf`](supplemental.pdf), bibliography [`paper/references.bib`](references.bib), and Savchuk-style figures (at most 3 curves + data per panel) in [`paper/figures/`](figures/).
 
 ---
 
@@ -43,16 +43,16 @@ Simultaneously describes centrality-dependent dynamical $\langle p_t\rangle$ flu
 
 ---
 
-## Appendix A. Comparison with the Kapusta–Müller–Stephanov FDT Formulation
+## Supplemental Material S1. Comparison with the Kapusta–Müller–Stephanov FDT Formulation
 
-![Appendix A: Pratt vs Kapusta-FDT](../docs/figures/appendix_kapusta_vs_pratt.png)
+![Supplemental Fig. S1: Pratt vs Kapusta-FDT](../docs/figures/appendix_kapusta_vs_pratt.png)
 
 Initializing Kapusta–FDT noise from $\delta\Phi_0 = 0$ reproduces virtually the same zero-lag peak ($5.57\times 10^{-4}$ vs. $5.76\times 10^{-4}$) via FDT, but local momentum conservation of derivative stress kicks $D_\mu\xi^{\mu\nu}$ produces negative troughs at $|\Delta\eta| \approx 1.0$ ($\sigma_{\Delta\eta} = 0.29$); supplying balanced $\tau_0$ susceptibilities $\mathbf{\Sigma}(\tau_0)$ recovers Pratt across all resolved wavelengths $|\Delta\eta| \gtrsim 0.8$.
 
 ---
 
-## Appendix B. Spectral Local-Rest-Frame and Backward Adjoint Algorithm
+## Supplemental Material S2. Spectral Local-Rest-Frame and Backward Adjoint Algorithm
 
-![Appendix B: Spectral Convergence and 3+1D Milne Energy Conservation](../docs/figures/appendix_algorithm_verification.png)
+![Supplemental Fig. S2: Spectral Convergence and 3+1D Milne Energy Conservation](../docs/figures/appendix_algorithm_verification.png)
 
 Demonstrates exponential spatial convergence of Fourier spectral collocation relative to 2nd- and 4th-order finite differences alongside quadratic $\mathcal{O}(\Delta\tau^2)$ convergence of 3+1D nonlinear Milne work-energy conservation.
