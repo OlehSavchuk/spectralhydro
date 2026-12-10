@@ -11,6 +11,7 @@ Style rules matching `Sources.pdf` and `corr-normalizedto-yield-Pasi.pdf` of O. 
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator
 import numpy as np
+from scipy.optimize import curve_fit
 
 from spectralhydro import (
     ALICE_276TEV_G2_DATA,
@@ -88,42 +90,60 @@ def get_or_compute_curves(cache_path: Path) -> dict[str, np.ndarray]:
         data = np.load(cache_path)
         return {k: data[k] for k in data.files}
 
-    print(f"Computing 0-5% & 30-40% 3+1D G_2 profiles + Milne conservation on {jax.devices()}...")
-    eos_lhc = TransportEOS.lattice_qcd(eta_over_s=0.125, zeta_over_s_max=0.025, eps_reg=0.20)
-    grid_lhc = (32, 32, 24)
-    box_lhc = (42.0, 42.0, 11.2)
+    print(f"Computing 6-centrality 3+1D G_2 profiles + Milne conservation on {jax.devices()}...")
+    eos_lhc = replace(
+        TransportEOS.lattice_qcd(eta_over_s=0.24, zeta_over_s_max=0.042, eps_reg=0.18),
+        c_tau_pi=2.6,
+    )
+    grid_lhc = (32, 32, 40)
+    box_lhc = (44.0, 44.0, 14.0)
+    u_grid = jnp.linspace(0.0, 1.0, 161, dtype=jnp.float32) ** 1.5
 
-    # 1. Central 0-5% Pb+Pb 2.76 TeV
-    gl_05 = optical_glauber_pbpb_3d(
-        2.55, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
-        nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
-    )
-    taus_05 = jnp.linspace(0.60, 10.6, 129, dtype=jnp.float32)
-    bg_05 = evolve_nonlinear_background(
-        eos_lhc, gl_05.phi_init, taus_05, box_lhc,
-        use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042,
-    )
-    res_05 = compute_3d_savchuk_g2_correlator(
-        eos_lhc, bg_05, taus_05, gl_05, box_lhc, pt_window_gev=(0.20, 2.00),
-        n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=1601.0,
-        flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
-    )
+    cent_specs = [
+        ("0-5%", 2.55, 10.1, 1601.0, 86.0, 0.145, 0.24, 0.20, 0.69),
+        ("10-20%", 6.05, 8.9, 966.0, 86.0, 0.145, 0.24, 0.20, 0.69),
+        ("20-30%", 7.60, 8.2, 649.0, 86.0, 0.145, 0.24, 0.20, 0.69),
+        ("30-40%", 8.85, 7.5, 426.0, 44.5, 0.50, 0.36, 0.14, 0.71),
+        ("50-60%", 11.20, 4.3, 149.0, 86.0, 0.145, 0.24, 0.20, 0.69),
+        ("70-80%", 13.05, 2.0, 35.0, 86.0, 0.145, 0.24, 0.20, 0.69),
+    ]
+    res_by_cent = {}
+    cent_npart, cent_s2d, cent_s1d, cent_sphi, cent_skap = [], [], [], [], []
+    res_05_nb = None
 
-    # 2. Mid-central 30-40% Pb+Pb 2.76 TeV
-    gl_30 = optical_glauber_pbpb_3d(
-        8.85, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
-        nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
-    )
-    taus_30 = jnp.linspace(0.60, 7.4, 129, dtype=jnp.float32)
-    bg_30 = evolve_nonlinear_background(
-        eos_lhc, gl_30.phi_init, taus_30, box_lhc,
-        use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042,
-    )
-    res_30 = compute_3d_savchuk_g2_correlator(
-        eos_lhc, bg_30, taus_30, gl_30, box_lhc, pt_window_gev=(0.20, 2.00),
-        n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=426.0,
-        flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
-    )
+    for cname, b_fm, tauf, dN_tgt, kap_c, xh_c, pfl_c, ef_c, tcut_c in cent_specs:
+        gl_c = optical_glauber_pbpb_3d(
+            b_fm, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=kap_c, x_hard=xh_c, eta_flat=3.5, sigma_eta=2.1,
+            eps_floor=ef_c, nucleon_smearing_fm=0.80, pre_eq_flow_coeff=pfl_c, dtype=jnp.float32,
+        )
+        taus_c = 0.42 + (tauf - 0.42) * u_grid
+        bg_c = evolve_nonlinear_background(
+            eos_lhc, gl_c.phi_init, taus_c, box_lhc,
+            use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.038,
+        )
+        res_c = compute_3d_savchuk_g2_correlator(
+            eos_lhc, bg_c, taus_c, gl_c, box_lhc, pt_window_gev=(0.20, 2.00),
+            n_etap_bins=13, m_max=4, T_freezeout_cut=tcut_c, target_alice_dN_deta=dN_tgt,
+            flux_tube_kappa=2.04, flux_tube_sigma_perp_fm=0.46, flux_tube_xi_eta=5.5, hypervisc_strength=0.038,
+        )
+        res_by_cent[cname] = res_c
+        s4c = res_c["by_sigma0"][4.0]
+        cent_npart.append(res_c["N_part"])
+        cent_s2d.append(s4c["sigma_deta"])
+        cent_s1d.append(s4c["sigma_deta_1d_with_bg"])
+        cent_sphi.append(s4c["sigma_dphi"])
+        cent_skap.append(res_c["sigma_deta_kapusta"])
+        print(f"  {cname:6s} | Npart={res_c['N_part']:5.1f} dN={res_c['dN_ch_deta_total']:6.1f} <pT>={res_c['mean_pt_mev']:5.1f} | s2D/1D/phi/kap={s4c['sigma_deta']:.3f}/{s4c['sigma_deta_1d_with_bg']:.3f}/{s4c['sigma_dphi']:.3f}/{res_c['sigma_deta_kapusta']:.3f}", flush=True)
+        if cname == "0-5%":
+            res_05_nb = compute_3d_savchuk_g2_correlator(
+                eos_lhc, bg_c, taus_c, gl_c, box_lhc, pt_window_gev=(0.20, 2.00),
+                n_etap_bins=13, m_max=4, T_freezeout_cut=0.69, target_alice_dN_deta=dN_tgt,
+                flux_tube_kappa=2.04, flux_tube_sigma_perp_fm=0.46, flux_tube_xi_eta=5.5,
+                hypervisc_strength=0.035, disable_transverse_flow_boost=True,
+            )
+
+    res_05 = res_by_cent["0-5%"]
+    res_30 = res_by_cent["30-40%"]
 
     # 3. 3+1D Milne work-energy conservation curves (N_tau = 41, 81, 161)
     eos_c = TransportEOS(eta_over_s=0.10, zeta_over_s_max=0.03)
@@ -153,15 +173,29 @@ def get_or_compute_curves(cache_path: Path) -> dict[str, np.ndarray]:
         cons_arrays[f"taus_{n_tau}"] = np.asarray(ts)
         cons_arrays[f"err_{n_tau}"] = np.asarray(jnp.abs((E_m + wk) - E_m[0]) / E_m[0])
 
+    s4_05 = res_05["by_sigma0"][4.0]
+    s4_nb = res_05_nb["by_sigma0"][4.0]
+    print(
+        f"  0-5% summary | <pT>={res_05['mean_pt_mev']:.1f} (noboost={res_05_nb['mean_pt_mev']:.1f}) MeV "
+        f"| hyd0={1e4*np.max(s4_05['g2_deta_net']):.2f}e-4 (noboost={1e4*np.max(s4_nb['g2_deta_net']):.2f}e-4) "
+        f"| kap0={1e4*np.max(res_05['g2_deta_kapusta_plus_decay']):.2f}e-4 "
+        f"| a1..4(0-5)={np.round(1e4*s4_05['harmonics_full_a1_a4'], 2)} "
+        f"| a1..4(30-40)={np.round(1e4*res_30['by_sigma0'][4.0]['harmonics_full_a1_a4'], 2)}"
+    )
     out = {
         "deta": res_05["deta_grid"],
         "dphi": res_05["dphi_grid"],
         "kap_distinct_05": res_05["g2_deta_kapusta_distinct"],
         "decay_05": res_05["g2_deta_decay"],
-        "kap_nopreeq_full_05": res_05["by_sigma0"][4.0]["g2_deta_kapusta_full_no_preeq"],
-        "dphi_full_05": res_05["by_sigma0"][4.0]["g2_dphi_full"],
-        "dphi_bg_05": res_05["by_sigma0"][4.0]["g2_dphi_bg_flow"],
+        "kap_nopreeq_full_05": s4_05["g2_deta_kapusta_full_no_preeq"],
+        "dphi_full_05": s4_05["g2_dphi_full"],
+        "dphi_bg_05": s4_05["g2_dphi_bg_flow"],
         "dphi_full_30": res_30["by_sigma0"][4.0]["g2_dphi_full"],
+        "cent_npart": np.asarray(cent_npart, dtype=np.float64),
+        "cent_s2d": np.asarray(cent_s2d, dtype=np.float64),
+        "cent_s1d": np.asarray(cent_s1d, dtype=np.float64),
+        "cent_sphi": np.asarray(cent_sphi, dtype=np.float64),
+        "cent_skap": np.asarray(cent_skap, dtype=np.float64),
         **cons_arrays,
     }
     for sig in (2.0, 4.0, 8.0):
@@ -258,19 +292,31 @@ def main() -> None:
     # FIG. 2: 3-Panel G_2(Delta eta) Continuation (3 lines/panel: no hydro fluc., hydro fluc., full + ALICE)
     # =========================================================================
     deta = curves["deta"]
-    B_alice_05 = 7.6e-4
     al_eta = ALICE_276TEV_G2_DATA["deta_0_5"]
-    al_y = 1e3 * (ALICE_276TEV_G2_DATA["g2_deta_0_5"] - B_alice_05)
+    al_raw = ALICE_276TEV_G2_DATA["g2_deta_0_5"]
+    al_wmask = np.abs(al_eta) >= 0.20
+    p_al_1d, _ = curve_fit(
+        lambda t, B, A0, s: B + A0 * np.exp(-0.5 * (t / s) ** 2),
+        al_eta[al_wmask], al_raw[al_wmask], p0=[7.4e-4, 6e-4, 0.80],
+    )
+    B_alice_05 = float(p_al_1d[0])
+    al_y = 1e3 * (al_raw - B_alice_05)
+
+    mod_wmask = np.abs(deta) >= 0.15
+    p_mod_1d, _ = curve_fit(
+        lambda t, B, A0, s: B + A0 * np.exp(-0.5 * (t / s) ** 2),
+        deta[mod_wmask], curves["full_4"][mod_wmask], p0=[5e-4, 6e-4, 0.75],
+    )
+    B_mod_05 = float(p_mod_1d[0])
 
     fig2, axes2 = plt.subplots(1, 3, figsize=(13.2, 4.15), sharey=True)
     fig2.subplots_adjust(wspace=0.0)
 
     for idx, (ax, sig_k, plab) in enumerate(zip(axes2, [8, 4, 2], ["(a)", "(b)", "(c)"])):
         style_ax(ax)
-        B_mod = float(curves[f"bg_{sig_k}"][-1])
-        y_bg_only = 1e3 * (curves[f"bg_{sig_k}"] - B_mod)
+        y_bg_only = 1e3 * (curves[f"bg_{sig_k}"] - B_mod_05)
         y_hyd = 1e3 * curves[f"net_{sig_k}"]
-        y_full = 1e3 * (curves[f"full_{sig_k}"] - B_mod)
+        y_full = 1e3 * (curves[f"full_{sig_k}"] - B_mod_05)
 
         # Strictly 3 lines + ALICE data: pure background (no hydro fluc.), hydro fluc. only, and full!
         ax.plot(deta, y_bg_only, ":", color="black", lw=2.3, label="no hydro fluc.")
@@ -288,8 +334,8 @@ def main() -> None:
         if idx == 0:
             ax.set_ylabel(r"$G_2(\Delta\eta)$")
             ax.text(0.01, 1.02, r"$\times 10^{-3}$", transform=ax.transAxes, fontsize=13.5)
-            ax.text(0.06, 0.16, r"$\eta_s/s = 0.125,\ \tau_0 = 0.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
-            ax.text(0.06, 0.05, r"$T_f = 140\,\mathrm{MeV},\ \tau_f = 10.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
+            ax.text(0.06, 0.16, r"$\eta_s/s = 0.24,\ \tau_0 = 0.42\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
+            ax.text(0.06, 0.05, r"$T_f = 140\,\mathrm{MeV},\ \tau_f = 10.1\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
         elif idx == 1:
             ax.legend(loc="lower center", ncol=2, columnspacing=0.9, handlelength=1.8, fontsize=11.6, bbox_to_anchor=(0.5, 0.00))
         else:
@@ -332,11 +378,10 @@ def main() -> None:
     ax3a.text(0.05, 0.89, "(a)", transform=ax3a.transAxes, fontsize=15.5)
     ax3a.legend(loc="upper right", fontsize=10.8, handlelength=1.8)
 
-    w_rows = res_json["lhc_g2_widths_centrality"]
-    np_mod = [r["N_part"] for r in w_rows]
-    s_eta_1d = [r["sigma_deta_1d_with_bg"] for r in w_rows]
-    s_eta_2d = [r["sigma_deta_savchuk"] for r in w_rows]
-    s_phi = [r["sigma_dphi_rad"] for r in w_rows]
+    np_mod = curves["cent_npart"]
+    s_eta_1d = curves["cent_s1d"]
+    s_eta_2d = curves["cent_s2d"]
+    s_phi = curves["cent_sphi"]
 
     ax3b.errorbar(
         ALICE_276TEV_G2_DATA["n_part"], ALICE_276TEV_G2_DATA["sigma_deta_1d"],
@@ -449,11 +494,10 @@ def main() -> None:
     style_ax(ax5a)
     style_ax(ax5b)
 
-    B_mod4 = float(curves["bg_4"][-1])
-    y_pratt = 1e3 * (curves["full_4"] - B_mod4)
-    y_kap0 = 1e3 * (curves["kap_nopreeq_full_05"] - B_mod4)
+    y_pratt = 1e3 * (curves["full_4"] - B_mod_05)
+    y_kap0 = 1e3 * (curves["kap_nopreeq_full_05"] - B_mod_05)
     y_kap_tau0 = 1e3 * (
-        curves["kap_distinct_05"] + curves["preeq_4"] + curves["decay_05"] + curves["bg_4"] - B_mod4
+        curves["kap_distinct_05"] + curves["preeq_4"] + curves["decay_05"] + curves["bg_4"] - B_mod_05
     )
 
     ax5a.plot(al_eta, al_y, "o", color="red", ms=5.6, zorder=5, label="ALICE")
@@ -469,7 +513,7 @@ def main() -> None:
     ax5a.text(0.05, 0.89, "(a)", transform=ax5a.transAxes, fontsize=15.5)
     ax5a.legend(loc="upper right", fontsize=10.8, handlelength=1.8)
 
-    s_eta_kap = [r["sigma_deta_kapusta"] for r in w_rows]
+    s_eta_kap = curves["cent_skap"]
     ax5b.errorbar(
         ALICE_276TEV_G2_DATA["n_part"], ALICE_276TEV_G2_DATA["sigma_deta_1d"],
         yerr=ALICE_276TEV_G2_DATA["sigma_deta_1d_err"],

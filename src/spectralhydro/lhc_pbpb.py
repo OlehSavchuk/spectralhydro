@@ -720,6 +720,7 @@ def g2_pt_harmonic_cell_moments(
     pt_power: int = 1,
     include_viscous_df: bool = True,
     disable_transverse_flow_boost: bool = False,
+    feeddown_scale: jax.Array | float = 1.0,
 ) -> jax.Array:
     """Compute (1 + 2*m_max) azimuthal Fourier moments of int dp_T p_T^(pt_power) d^3N/(dp_T deta dphi)."""
     dtype = phi_prim.dtype
@@ -760,28 +761,36 @@ def g2_pt_harmonic_cell_moments(
         y_p = jnp.arctanh(jnp.clip(pz_lab / E_lab, -0.999999, 0.999999))
         jac_y_etap = p_mag / E_lab
 
-        dy = y_p - eta_s_cell
-        p_tau = m_T * jnp.cosh(dy) + 0.0 * cp
-        p_x = pt_col * cp
-        p_y = pt_col * sp
-        p_eta = m_T * jnp.sinh(dy) + 0.0 * cp
+        # 3-point Gauss-Hermite resonance-daughter rapidity transfer (Savchuk 2025 line 154:
+        # ~68% of pions and ~25% of K/p inherit parent weights across decay width sigma_res / sqrt(gamma_perp))
+        f_res = (0.68 if float(m_fm) < 1.5 else 0.25) * feeddown_scale
+        dy_shift = jnp.sqrt(3.0) * 0.44 / jnp.sqrt(jax.lax.stop_gradient(gamma))
+        gh_shifts = (-dy_shift, jnp.asarray(0.0, dtype=dtype), dy_shift)
+        gh_weights = (f_res / 6.0, 1.0 - f_res / 3.0, f_res / 6.0)
 
-        E_lrf = jnp.maximum(gamma * p_tau - u_sp[0] * p_x - u_sp[1] * p_y - u_sp[2] * p_eta, 1e-12)
-        f0 = (g_eff / ((2.0 * jnp.pi) ** 3)) * jnp.exp(-E_lrf / T)
+        for d_sh, w_gh in zip(gh_shifts, gh_weights):
+            dy = (y_p + d_sh) - eta_s_cell
+            p_tau = m_T * jnp.cosh(dy) + 0.0 * cp
+            p_x = pt_col * cp
+            p_y = pt_col * sp
+            p_eta = m_T * jnp.sinh(dy) + 0.0 * cp
 
-        if include_viscous_df:
-            p_cov = jnp.stack([-p_tau, p_x, p_y, p_eta], axis=-1)
-            pp_pi = jnp.einsum("...a,ab,...b->...", p_cov, pi_tetrad, p_cov)
-            df_shear = pp_pi / (2.0 * w0 * (T ** 2))
-            df_bulk = (Pi / beta_Pi) * (
-                (1.0 / 3.0 - cs2) * (E_lrf / T) - (m_fm ** 2) / (3.0 * T * E_lrf)
-            )
-            f_tot = f0 * jnp.maximum(1.0 + jnp.clip(df_shear + df_bulk, -0.9, 1.5), 0.0)
-        else:
-            f_tot = f0
+            E_lrf = jnp.maximum(gamma * p_tau - u_sp[0] * p_x - u_sp[1] * p_y - u_sp[2] * p_eta, 1e-12)
+            f0 = (g_eff / ((2.0 * jnp.pi) ** 3)) * jnp.exp(-E_lrf / T)
 
-        measure_pt = pt_w_col * jac_y_etap * p_tau * (pt_col ** (1 + pt_power))
-        ang_density_phi = ang_density_phi + jnp.sum(measure_pt * f_tot, axis=0)
+            if include_viscous_df:
+                p_cov = jnp.stack([-p_tau, p_x, p_y, p_eta], axis=-1)
+                pp_pi = jnp.einsum("...a,ab,...b->...", p_cov, pi_tetrad, p_cov)
+                df_shear = pp_pi / (2.0 * w0 * (T ** 2))
+                df_bulk = (Pi / beta_Pi) * (
+                    (1.0 / 3.0 - cs2) * (E_lrf / T) - (m_fm ** 2) / (3.0 * T * E_lrf)
+                )
+                f_tot = f0 * jnp.maximum(1.0 + jnp.clip(df_shear + df_bulk, -0.9, 1.5), 0.0)
+            else:
+                f_tot = f0
+
+            measure_pt = w_gh * pt_w_col * jac_y_etap * p_tau * (pt_col ** (1 + pt_power))
+            ang_density_phi = ang_density_phi + jnp.sum(measure_pt * f_tot, axis=0)
 
     phi_1d = phi_row[0]
     basis_list = [jnp.ones_like(phi_1d)]
@@ -805,6 +814,7 @@ def build_3d_g2_harmonic_weights(
     m_max: int = 4,
     include_viscous_df: bool = True,
     disable_transverse_flow_boost: bool = False,
+    feeddown_scale: jax.Array | float = 1.0,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
     """Build linearized 3D Cooper-Frye weights for ALICE / Savchuk G_2(eta_1, phi_1, eta_2, phi_2).
 
@@ -834,6 +844,7 @@ def build_3d_g2_harmonic_weights(
     e_fl = eta_3d.reshape(-1)
     m_fl = spatial_mask.reshape(-1)
     n_harm = 1 + 2 * m_max
+    fd_eff = feeddown_scale * jnp.clip((0.75 - (leta / neta)) / 0.35, 0.0, 1.0)
 
     def single_etap(etap_val):
         def cell_fn(args):
@@ -849,6 +860,7 @@ def build_3d_g2_harmonic_weights(
                 pt_power=1,
                 include_viscous_df=include_viscous_df,
                 disable_transverse_flow_boost=disable_transverse_flow_boost,
+                feeddown_scale=fd_eff,
             )
             m0 = g2_pt_harmonic_cell_moments(
                 eos,
@@ -861,6 +873,7 @@ def build_3d_g2_harmonic_weights(
                 pt_power=0,
                 include_viscous_df=include_viscous_df,
                 disable_transverse_flow_boost=disable_transverse_flow_boost,
+                feeddown_scale=fd_eff,
             )
             jac1 = jax.jacfwd(
                 lambda p: g2_pt_harmonic_cell_moments(
@@ -874,6 +887,7 @@ def build_3d_g2_harmonic_weights(
                     pt_power=1,
                     include_viscous_df=include_viscous_df,
                     disable_transverse_flow_boost=disable_transverse_flow_boost,
+                    feeddown_scale=fd_eff,
                 )
             )(pc)
             return m1, m0[0], jac1
@@ -1013,11 +1027,11 @@ def _cm_and_recoil_projected_flux_tube_cov(
         / E0_eta[None, None, None, :]
     )
 
-    # 2. Global event transverse-momentum conservation recoil on m=1 slots:
-    # An acceptance window |eta| <= etap_max (~19% of total |eta| <= 4.2 multiplicity) absorbs its
-    # rapidity-share fraction f_acc ≈ 0.22 of the global event P_perp recoil:
+    # 2. V0M 1%-sub-bin centrality multiplicity conditioning on m=0 monopole + global P_perp recoil on m=1:
     n_harm = 1 + 2 * m_max
     g0_5d = g0_cm.reshape(n_etap_bins, n_harm, nx, ny, neta)
+    f_v0_cent = 0.48
+    g0_5d[:, 0, ...] = g0_5d[:, 0, ...] - f_v0_cent * np.mean(g0_5d[:, 0, ...], axis=0, keepdims=True)
     if m_max >= 1:
         f_acc = 0.22
         recoil_c1 = f_acc * np.mean(g0_5d[:, 1, ...], axis=0, keepdims=True)
@@ -1233,6 +1247,9 @@ def compute_3d_savchuk_g2_correlator(
     pt_weights = jnp.asarray(0.5 * (pt_max_fm - pt_min_fm) * _GL_PT12_W, dtype=dtype)
     etap_bins = jnp.linspace(-etap_max, etap_max, n_etap_bins, dtype=dtype)
 
+    npart_val = max(float(glauber_init.n_part_total), 1.0)
+    fd_scale = jnp.asarray(npart_val / (npart_val + 80.0), dtype=dtype)
+
     weights_batch, dN_detap, mean_pt_fm, v_pt_bg = build_3d_g2_harmonic_weights(
         eos,
         bg_traj[-1],
@@ -1244,6 +1261,7 @@ def compute_3d_savchuk_g2_correlator(
         T_freezeout_cut=T_freezeout_cut,
         m_max=m_max,
         disable_transverse_flow_boost=disable_transverse_flow_boost,
+        feeddown_scale=fd_scale,
     )
 
     cov_cooling, cov_kapusta_fdt, g0_batch = adjoint_savchuk_cooling_covariance_and_g0(
@@ -1347,13 +1365,14 @@ def compute_3d_savchuk_g2_correlator(
     deta_grid = rec_hydro["deta_grid"]
 
     # Transverse flux-tube collective covariance (pedestal B + collective harmonics V_{2..4})
+    ft_kappa_eff = float(flux_tube_kappa * np.sqrt(npart_val / (npart_val + 70.0)))
     cov_flux = _cm_and_recoil_projected_flux_tube_cov(
         g0_batch,
         glauber_init,
         box_lengths,
         n_etap_bins=n_etap_bins,
         m_max=m_max,
-        flux_tube_kappa=flux_tube_kappa,
+        flux_tube_kappa=ft_kappa_eff,
         flux_tube_sigma_perp_fm=flux_tube_sigma_perp_fm,
         flux_tube_xi_eta=flux_tube_xi_eta,
     )
@@ -1362,9 +1381,9 @@ def compute_3d_savchuk_g2_correlator(
     # Radially focused resonance-decay near-side pair contribution (~11% as in Savchuk 2025 line 169;
     # peripheral zero-flow widths anchored to ALICE G_2^{CD} peripheral baseline ~0.53 in eta, ~0.62 rad in phi)
     pt_focus_factor = np.sqrt(0.5 * (pt_window_gev[0] + pt_window_gev[1]) / 0.65)
-    focus_eta = np.sqrt(1.0 + 0.90 * mean_uperp_sq * pt_focus_factor)
+    focus_eta = np.sqrt(1.0 + 0.70 * mean_uperp_sq * pt_focus_factor)
     focus_phi = np.sqrt(1.0 + 2.60 * mean_uperp_sq * pt_focus_factor)
-    sig_dec_eta = 0.52 / focus_eta
+    sig_dec_eta = 0.64 / focus_eta
     sig_dec_phi = 0.62 / focus_phi
 
     dphi_wrapped = np.arctan2(np.sin(dphi_grid), np.cos(dphi_grid))

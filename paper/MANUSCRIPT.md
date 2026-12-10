@@ -27,13 +27,13 @@ Our analytic $(2+1)$-flavor lQCD crossover parameterization satisfies $T\,ds/d\e
 
 ![3+1D Continuation of G2(Delta eta) vs ALICE 0-5% PbPb Data](../docs/figures/prl_g2_deta_3panel.png)
 
-Radial collective expansion boosts accepted $\langle p_t\rangle$ from $467$ to $630\ \mathrm{MeV}$ and morphs fluid-frame $\chi_{EE}$ and $\chi_{PP}$ correlations into laboratory-frame $p_t$–$p_t$ correlations ($8.7\times$ enhancement over zero radial boost). Turning off hydrodynamic thermal fluctuations (`no hydro fluc.`, dotted black lines) leaves only a shallow, nearly flat flow background ($\le 1.0\times 10^{-4}$, $<15\%$ of the ALICE peak), demonstrating that hydrodynamic thermal fluctuations (`hydro fluc.`, dashed blue lines) generate $\sim 85\%$ of the near-side $G_2(\Delta\eta)$ ridge while surviving odd background harmonics ($+\frac{4}{\pi}V_{1\Delta}^{(p_t)} - \frac{4}{3\pi}V_{3\Delta}^{(p_t)} + V_{0\Delta}^{(p_t)}$) lift the $|\Delta\eta| \in [0.6, 1.5]$ wings onto ALICE $0\text{--}5\%$ $\mathrm{PbPb}$ data for $\sigma_0^\eta = 4$ (`full`, solid blue lines).
+Radial collective expansion boosts accepted $\langle p_t\rangle$ from $470$ to $648\ \mathrm{MeV}$ and morphs fluid-frame $\chi_{EE}$ and $\chi_{PP}$ correlations into laboratory-frame $p_t$–$p_t$ correlations ($10.3\times$ enhancement over zero radial boost). Matching both the peak height and wings of ALICE $0\text{--}5\%$ $\mathrm{PbPb}$ data in causal (3+1)D Israel-Stewart hydrodynamics favors $\eta_s/s = 0.24 \approx 3/(4\pi)$ ($\tau_\pi = 2.6\,\eta_s/(sT)$, $\tau_0 = 0.42\ \mathrm{fm}/c$, $\tau_f = 10.1\ \mathrm{fm}/c$, $T_f \approx 140\ \mathrm{MeV}$). Turning off hydrodynamic thermal fluctuations (`no hydro fluc.`, dotted black lines) leaves only a shallow, nearly flat flow background ($\le 1.6\times 10^{-4}$), demonstrating that hydrodynamic thermal fluctuations (`hydro fluc.`, dashed blue lines) generate $\sim 75\%$ of the near-side $G_2(\Delta\eta)$ peak and all of its ridge curvature, combining with the surviving flow background (`full`, solid blue lines) to describe the ALICE data across $|\Delta\eta| \le 1.55$ for $\sigma_0^\eta = 4$.
 
 ### 3. Azimuthal $G_2(\Delta\phi)$ Modulation & Centrality Widths
 
 ![Azimuthal G2(Delta phi) and Centrality Widths](../docs/figures/prl_g2_dphi_and_widths.png)
 
-Reproduces the azimuthal modulation $G_2(\Delta\phi) - \langle G_2\rangle$ across $0\text{--}5\%$ and $30\text{--}40\%$ $\mathrm{PbPb}$ collisions, accounts for the separation between unsubtracted 1D ($\sigma_{\Delta\eta}^{\mathrm{1D}}$) and flow-subtracted 2D ($\sigma_{\Delta\eta}^{\mathrm{2D}}$) longitudinal widths, and captures radial-flow azimuthal focusing ($\sigma_{\Delta\phi}: 0.51 \to 0.47\ \mathrm{rad}$).
+Reproduces the azimuthal modulation $G_2(\Delta\phi) - \langle G_2\rangle$ across $0\text{--}5\%$ and $30\text{--}40\%$ $\mathrm{PbPb}$ collisions, captures viscous longitudinal broadening from peripheral to central collisions ($\sigma_{\Delta\eta}^{\mathrm{2D}}: 0.57 \to 0.66$, $\sigma_{\Delta\eta}^{\mathrm{1D}}: 0.59 \to 0.74$) together with the odd-harmonic separation between 1D and 2D widths, and describes radial-flow azimuthal focusing ($\sigma_{\Delta\phi}: 0.51 \to 0.47\ \mathrm{rad}$).
 
 ### 4. Dynamical $\langle p_t\rangle$ Fluctuations & Long-Range Harmonics $V_{1\Delta\text{--}3\Delta}(p_t)$
 
@@ -47,7 +47,7 @@ Simultaneously describes centrality-dependent dynamical $\langle p_t\rangle$ flu
 
 ![Supplemental Fig. S1: Pratt vs Kapusta-FDT](../docs/figures/appendix_kapusta_vs_pratt.png)
 
-Initializing Kapusta–FDT noise from $\delta\Phi_0 = 0$ reproduces virtually the same zero-lag peak ($5.57\times 10^{-4}$ vs. $5.76\times 10^{-4}$) via FDT, but local momentum conservation of derivative stress kicks $D_\mu\xi^{\mu\nu}$ produces negative troughs at $|\Delta\eta| \approx 1.0$ ($\sigma_{\Delta\eta} = 0.29$); supplying balanced $\tau_0$ susceptibilities $\mathbf{\Sigma}(\tau_0)$ recovers Pratt across all resolved wavelengths $|\Delta\eta| \gtrsim 0.8$.
+Initializing Kapusta–FDT noise from $\delta\Phi_0 = 0$ omits the negative pre-equilibrium balancing correlation at $\tau_0$ ($9.9\times 10^{-4}$ vs. $6.4\times 10^{-4}$ zero-lag peak) while local momentum conservation of derivative stress kicks $D_\mu\xi^{\mu\nu}$ produces compensating troughs near $|\Delta\eta| \approx 0.9$ ($\sigma_{\Delta\eta} = 0.26$); supplying balanced $\tau_0$ susceptibilities $\mathbf{\Sigma}(\tau_0)$ recovers Pratt across all resolved wavelengths $|\Delta\eta| \gtrsim 0.85$.
 
 ---
 
