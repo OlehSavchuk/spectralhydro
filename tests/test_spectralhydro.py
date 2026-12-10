@@ -32,9 +32,14 @@ from spectralhydro import (
     inhomogeneous_pt_covariance_matrix,
     pointwise_noise_coupling_and_variance,
     adjoint_fdt_covariance_and_g0,
+    CMS_2024_CS2_DATA,
+    HOTQCD_2014_EOS_DATA,
+    compute_3d_savchuk_g2_correlator,
     compute_two_particle_ridge_deta_dphi,
+    evaluate_savchuk_susceptibilities,
     linearized_adjoint_trajectory_batch,
     optical_glauber_auau_3d,
+    optical_glauber_pbpb_3d,
 )
 from spectralhydro.inhomogeneous import stress_energy_tetrad_point
 
@@ -336,8 +341,8 @@ def test_lattice_qcd_eos_thermodynamics_and_soft_ridge():
     min_idx = int(jnp.argmin(cs2_lqcd))
     T_min_mev = float(eos_lqcd.temperature(eps_grid[min_idx])) * 197.32698
     assert 0.13 < float(cs2_lqcd[min_idx]) < 0.16
-    assert 145.0 < T_min_mev < 165.0
-    assert float(cs2_lqcd[0]) > 0.19 and float(cs2_lqcd[-1]) > 0.32
+    assert 142.0 < T_min_mev < 165.0
+    assert float(cs2_lqcd[0]) > 0.19 and float(cs2_lqcd[-1]) > 0.30
     assert jnp.all(cs2_crit < cs2_lqcd)
 
     # Verify O(1)-VRAM single-pass adjoint_fdt_covariance_and_g0 matches 2-pass reference to machine precision
@@ -378,6 +383,46 @@ def test_lattice_qcd_eos_thermodynamics_and_soft_ridge():
     assert ridge_soft["C_fluc_2d"][mid_deta, idx0] > ridge_soft["C_fluc_2d"][mid_deta, idx90]
     assert ridge_hard["v2_rms_mid"] > ridge_soft["v2_rms_mid"] > 0.0
     assert ridge_hard["v3_rms_mid"] > ridge_soft["v3_rms_mid"] > 0.0
+
+
+def test_3d_savchuk_and_kapusta_g2_lhc_continuation():
+    """Verify HotQCD/CMS EoS match, Savchuk susceptibilities, and 3+1D Savchuk vs Kapusta G_2(Delta eta, Delta phi)."""
+    eos_hq = TransportEOS.lattice_qcd(eps_reg=1e-6)
+    susc = evaluate_savchuk_susceptibilities(eos_hq, T_min_mev=130.0, T_max_mev=400.0)
+
+    # Verify agreement with HotQCD Table I c_s^2(T) and CMS 5.02 TeV speed-of-sound measurement
+    eps_scan = jnp.geomspace(0.05, 400.0, 1000)
+    eps_cms = jnp.interp(
+        CMS_2024_CS2_DATA["T_eff_mev"] * 1e-3 / 0.19732698,
+        eos_hq.temperature(eps_scan),
+        eps_scan,
+    )
+    cs2_at_cms = float(eos_hq.cs2(eps_cms))
+    assert abs(cs2_at_cms - CMS_2024_CS2_DATA["cs2"]) < 1.5 * CMS_2024_CS2_DATA["cs2_err"]
+    assert susc["tau_chi_EE_gev2_fm2"][0] > 1.8 * susc["tau_chi_EE_gev2_fm2"][-1]
+    assert susc["tau_chi_PP_gev2_fm2"][0] > 2.5 * susc["tau_chi_PP_gev2_fm2"][-1]
+    assert len(HOTQCD_2014_EOS_DATA["T_mev"]) == 55
+
+    # Verify 3+1D Savchuk-Pratt & Kapusta-FDT G_2 correlator on compact Pb+Pb grid
+    eos_3d = TransportEOS.lattice_qcd(eta_over_s=0.16, eps_reg=0.25)
+    grid, box = (10, 10, 10), (34.0, 34.0, 10.0)
+    gl = optical_glauber_pbpb_3d(3.0, grid, box, eos=eos_3d, kappa_eps=45.0, eps_floor=0.35, dtype=jnp.float64)
+    taus = jnp.linspace(0.8, 2.2, 15, dtype=jnp.float64)
+    bg = evolve_nonlinear_background(
+        eos_3d, gl.phi_init, taus, box, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.08
+    )
+    res = compute_3d_savchuk_g2_correlator(
+        eos_3d, bg, taus, gl, box, n_etap_bins=5, m_max=3, T_freezeout_cut=0.72,
+        sigma0_eta_list=(2.0, 4.0, 8.0), target_alice_dN_deta=1601.0, hypervisc_strength=0.08,
+    )
+    mid = len(res["deta_grid"]) // 2
+    g2_s2 = res["by_sigma0"][2.0]["g2_deta_net"][mid]
+    g2_s4 = res["by_sigma0"][4.0]["g2_deta_net"][mid]
+    g2_s8 = res["by_sigma0"][8.0]["g2_deta_net"][mid]
+    assert g2_s8 > g2_s4 > g2_s2
+    assert res["g2_deta_kapusta_plus_decay"][mid] > 0.0
+    assert jnp.all(jnp.isfinite(res["by_sigma0"][4.0]["surface_full_2d"]))
+
 
 
 

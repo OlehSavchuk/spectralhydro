@@ -57,24 +57,33 @@ In `examples/compare_star_200gev.py`, we compare `spectralhydro` directly agains
 
 ---
 
-## 4. Two-Particle $(\Delta\eta, \Delta\phi)$ Soft-Particle Ridge ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$)
+## 4. (3+1)D Continuation of Savchuk (2025) vs. Kapusta–FDT and LHC ALICE $G_2(\Delta\eta, \Delta\varphi)$ Data
 
-![2D Two-Particle Soft-Particle Ridge vs Harder Bulk Hadrons](docs/figures/soft_ridge_deta_dphi.png)
+![3+1D Savchuk (2025) and Kapusta FDT Continuation vs ALICE G2 Data](docs/figures/lhc_g2_savchuk_kapusta_continuation.png)
 
-In `examples/study_soft_ridge_eos_responses.py` (`src/spectralhydro/ridge_and_responses.py`), we compute the full 2D two-particle $(\Delta\eta, \Delta\phi)$ Ridge correlation surface $C(\Delta\eta, \Delta\phi)$ and longitudinal harmonic correlators $V_{n\Delta}(\Delta\eta)$ in `20–30%` $\mathrm{Au+Au}$ at $\sqrt{s_{NN}} = 200\ \mathrm{GeV}$ under the Lattice QCD Crossover EoS:
-- **Single-Pass $\mathcal{O}(1)$-VRAM Adjoint Harmonic Projection**: Expanding $d^2N_{\mathrm{ch}}/(d\eta_p\,d\phi_p)$ in azimuthal Fourier harmonics ($m = 0,\dots,4$) across $N_\eta = 9$ pseudorapidity bins ($K = 81$ linear functionals) and accumulating the FDT thermal noise integral on the fly inside the reverse-time `jax.vjp` scan (`adjoint_fdt_covariance_and_g0`) cuts adjoint VRAM by **$\sim 70\times$** and reconstructs the entire 2D Ridge surface in **`~12 s`** per $p_T$ window on one RTX 3060 GPU.
-- **Two-Component Soft-Ridge Anatomy (Panels a, c)**: For **softer charged hadrons** ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$, $dN_{\mathrm{ch}}/d\eta = 111.2$), the near-side Ridge decomposes into a long-range **Initial Longitudinal Flux-Tube Plateau** ($10^3 C_{\mathrm{init}}(0,0) = 1.03$, retaining $0.93$ at $|\Delta\eta| = 3.0$) collimated around $\Delta\phi = 0$ by transverse radial flow, topped by a short-range **In-Medium Hydrodynamic FDT Thermal Peak** ($10^3 C_{\mathrm{hydro}}(0,0) = 0.32$, $|\Delta\eta| \lesssim 1.2$) with an away-side ($\Delta\phi = \pi$) momentum-conservation recoil.
-- **Softer vs. Harder Azimuthal Collimation & Flow Harmonics (Panels b, d)**: Because radial-flow Doppler beaming scales with $(u_\perp p_T/T)\cos(\phi_p-\phi_u)$, softer particles form a **broader near-side azimuthal Ridge** (**$\mathrm{FWHM}_{\Delta\phi} = 1.86\ \mathrm{rad}$**, $v_2\{2\} = 0.0109$, purely fluctuation-driven $v_3\{2\} = 0.0023$) compared to harder bulk hadrons ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$, **$\mathrm{FWHM}_{\Delta\phi} = 1.59\ \mathrm{rad}$**, $v_2\{2\} = 0.0480$, $v_3\{2\} = 0.0243$), while switching from Conformal $c_s^2 = 1/3$ to the Lattice QCD Crossover EoS suppresses the near-side Soft Ridge peak by **$2.8\times$**.
+In `src/spectralhydro/lhc_pbpb.py` and `examples/study_soft_ridge_eos_responses.py`, we perform the direct **(3+1)D causal Israel-Stewart spectral-adjoint continuation** of **O. Savchuk, *J. Phys. G* 52, 035106 (2025) [`arXiv:2402.12504`]** (and Savchuk & Pratt, *Phys. Rev. C* 109, 024910 (2024)) side-by-side with the **Kapusta–Müller–Stephanov FDT Langevin formulation** (*Phys. Rev. C* 85, 054906 (2012)) against **ALICE $\mathrm{Pb+Pb}$ $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$** $G_2^{\mathrm{CI}}(\Delta\eta, \Delta\varphi)$ measurements (*Phys. Lett. B* 804, 135375 (2020), `10.17182/hepdata.93887`):
+- **3+1D Radial-Boost Morphing (`6.2x` Enhancement, Panel b)**: Transverse collective flow ($\langle v_\perp\rangle = 0.35\,c$) boosts accepted $\langle p_T\rangle$ from $487\ \mathrm{MeV}$ ($u_\perp = 0$) to **$570.5\ \mathrm{MeV}$** and morphs LRF energy-energy ($\chi_{EE}$) and momentum-momentum ($\chi_{PP}$) correlations into lab-frame $p_T$–$p_T$ correlations ($5.71\times 10^{-4}$ vs. $0.91\times 10^{-4}$ at $u_\perp = 0$), matching ALICE `0–5%` data at pre-equilibrium balancing width **$\sigma_0^\eta = 4$** without the $1.7\times$ 1+1D overshoot at $\sigma_0^\eta = 8$.
+- **Savchuk–Pratt vs. Kapusta–Müller–Stephanov FDT (Panels b, d)**: Pure in-medium Kapusta–FDT stochastic noise ($\delta\Phi(\tau_0)=0$) predicts nearly the same zero-lag peak (**$6.52\times 10^{-4}$** vs. **$5.71\times 10^{-4}$**), confirming their shared FDT origin, but derivative-coupled stress kicks $\nabla_\mu\xi^{\mu\nu}$ generate a local momentum-conservation trough around $|\Delta\eta| \approx 1.05$ ($\sigma_{\Delta\eta}^{\mathrm{Kap}} = 0.32$). Propagating the early-time local thermal susceptibility $\chi_{AB}(\tau_0)$ balanced over $\sigma_0^\eta \approx 4$ fills the trough and broadens $\sigma_{\Delta\eta} \to 0.64$, matching ALICE.
+- **New 3+1D Azimuthal Projection $G_2(\Delta\varphi)$ & Opposing Width Evolution (Panels a, c, d)**: Simultaneously captures the azimuthal projection $G_2^{\mathrm{CI}}(\Delta\varphi)$ across `0–5%` and `30–40%` $\mathrm{Pb+Pb}$, longitudinal viscous broadening ($\sigma_{\Delta\eta}: 0.617 \to 0.641$), radial-flow azimuthal narrowing ($\sigma_{\Delta\varphi}: 0.518 \to 0.500\ \mathrm{rad}$), and wider softer-particle ($0.20\text{--}0.50\ \mathrm{GeV}/c$) correlations ($\sigma_{\Delta\eta} \approx 0.84$, $\sigma_{\Delta\varphi} \approx 0.51\ \mathrm{rad}$).
 
 ---
 
-## 5. QCD Crossover Equation of State & Hydrodynamic Linear Responses
+## 5. Two-Particle $(\Delta\eta, \Delta\varphi)$ Soft-Particle Ridge & ALICE $2.76\ \mathrm{TeV}$ Harmonics
+
+![2D Two-Particle Soft-Particle Ridge vs Harder Bulk Hadrons](docs/figures/soft_ridge_deta_dphi.png)
+
+- **Softer ($0.20 \le p_T \le 0.50\ \mathrm{GeV}/c$) vs. Harder ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$) Ridge (Panels a–c)**: Decomposes the 2D Soft-Particle Ridge in $\mathrm{Pb+Pb}$ $2.76\ \mathrm{TeV}$ (`20–30%`) into a long-range Glasma flux-tube plateau plus a short-range Kapusta–FDT thermal peak, showing broader azimuthal collimation for softer particles (**$\mathrm{FWHM}_{\Delta\varphi} = 1.99\ \mathrm{rad}$** vs. **$1.78\ \mathrm{rad}$**) and strong HotQCD crossover suppression relative to conformal $c_s^2 = 1/3$.
+- **Direct Comparison to ALICE $2.76\ \mathrm{TeV}$ Long-Range Harmonics $V_{n\Delta}(p_T)$ (Panel d)**: Using a memory-lean (`< 100 MB` VRAM) coarea isothermal ($T_{\mathrm{FO}} = 154\ \mathrm{MeV}$) 3+1D adjoint, reproduces **ALICE $0\text{--}10\%$ $\mathrm{Pb+Pb}$** $V_{2\Delta}(p_T)$, $V_{3\Delta}(p_T)$ (100% fluctuation-driven), and $V_{4\Delta}(p_T)$ (*Phys. Lett. B* 708, 249 (2012), `10.17182/hepdata.58523`) from soft pairs ($0.375\ \mathrm{GeV}/c$) to $1.75\ \mathrm{GeV}/c$.
+
+---
+
+## 6. HotQCD Crossover Equation of State, Susceptibilities & Unified LHC + RHIC $[p_T]$ Data
 
 ![QCD Crossover Equation of State and Hydrodynamic Linear Responses](docs/figures/eos_and_hydro_responses.png)
 
-`TransportEOS.lattice_qcd()` and `TransportEOS.soft_critical_qcd()` implement an analytically integrable QCD crossover Equation of State satisfying exact thermodynamic consistency $T(\epsilon)\,ds/d\epsilon \equiv 1$ and $c_s^2(\epsilon) = dp/d\epsilon$ to **`< 1e-15`**, capturing the low-$T$ HRG limit ($c_s^2 \to 0.202$), a HotQCD-like softest point **$c_{s,\min}^2 = 0.142$ at $T_c = 155.0\ \mathrm{MeV}$**, and a trace-anomaly peak **$(\epsilon - 3p)/T^4 = 6.57$ at $T = 187.8\ \mathrm{MeV}$** (Panels a, b):
-1. **Retarded Green's Function Sound-Horizon Contraction (Panels c, d)**: 3D real-space retarded propagators $G_{\epsilon\epsilon}(\Delta x, 0, \Delta\eta_s; \tau_f, \tau_0)$ show causal sound-horizon contraction from **`3.46 fm`** (Conformal) $\to$ **`2.87 fm`** (Lattice QCD Crossover) $\to$ **`2.56 fm`** (Softened Critical $c_{s,\min}^2 = 0.081$).
-2. **3+1D Initial-State Adjoint Sensitivity Maps & Response Coefficients (Panels e, f)**: Backward 3+1D GPU adjoints directly reveal the spatial Fréchet response kernels $g_{[p_T],\epsilon}(\tau_0, x, y, 0) = \delta([p_T]/\langle p_T\rangle)/\delta\epsilon(\tau_0, x, y, 0)$ and quadrupole $g_{v_2,\epsilon}(\tau_0, x, y, 0) = \delta v_2/\delta\epsilon(\tau_0, x, y, 0)$, while demonstrating a **$30\%$ monotonic reduction** in elliptic linear response $\kappa_2 = v_2/\varepsilon_2$ (**`0.086 -> 0.072 -> 0.060`**) and dynamical $\sigma_{[p_T]}/\langle p_T\rangle$ (**`1.78% -> 1.52% -> 1.48%`**) as the EoS softens across the crossover.
+`TransportEOS.lattice_qcd()` fits all 55 continuum-extrapolated **HotQCD $(2+1)$-flavor Lattice QCD Table I** points (*Phys. Rev. D* 90, 094503 (2014)) with exact closed-form $T(\epsilon)\,ds/d\epsilon \equiv 1$ (`< 1e-15`):
+1. **HotQCD & CMS Speed-of-Sound Benchmark (Panels a, b)**: Reproduces HotQCD $c_s^2(T)$ (softest point **$c_{s,\min}^2 = 0.145$ at $T_c \approx 146\ \mathrm{MeV}$**), trace anomaly **$(\epsilon - 3p)/T^4_{\max} = 4.02$ at $T \approx 207\ \mathrm{MeV}$**, Savchuk conserved susceptibilities $\chi_{EE}/T^4 = C_V/T^3$ and $\chi_{PP}/T^4 = s/T^3$, and the **CMS $\mathrm{Pb+Pb}$ $5.02\ \mathrm{TeV}$ measurement** $c_s^2(219 \pm 8\ \mathrm{MeV}) = 0.241 \pm 0.016$ (*Rep. Prog. Phys.* 87, 077801 (2024); model $0.238$).
+2. **Retarded Green's Shells, 3+1D Adjoint Kernels & Unified ALICE + STAR $[p_T]$ Data (Panels c–f)**: Demonstrates causal sound-horizon contraction (**`3.46 -> 2.82 -> 2.58 fm`**), maps $g_{[p_T],\epsilon}(\tau_0, x, y, 0)$ and quadrupole $g_{v_2,\epsilon}(\tau_0, x, y, 0)$, and simultaneously reproduces **ALICE $\mathrm{Pb+Pb}$ $2.76\ \mathrm{TeV}$** (*Eur. Phys. J. C* 74, 3077 (2014)) and **STAR $\mathrm{Au+Au}$ $200\ \mathrm{GeV}$** (*Phys. Rev. C* 99, 044918 (2019)) dynamical $[p_T]$ fluctuations across all centralities.
 
 ---
 
@@ -145,9 +154,10 @@ spectralhydro/
 │   ├── inhomogeneous.py        # 3+1D nonlinear Milne solver, ETD2RK, jvp/vjp & randomized SVD
 │   ├── pt_fluctuations.py      # Cooper-Frye [p_T](y) weights, Fourier & 3+1D adjoint correlators
 │   ├── star_auau.py            # Woods-Saxon Optical Glauber & STAR 200 GeV acceptance module
-│   └── ridge_and_responses.py  # O(1)-VRAM Soft Ridge (Delta eta, Delta phi) & EoS linear responses
+│   ├── ridge_and_responses.py  # O(1)-VRAM Soft Ridge (Delta eta, Delta phi) & EoS linear responses
+│   └── lhc_pbpb.py             # 3+1D Savchuk (2025) & Kapusta FDT G2 + ALICE/CMS/HotQCD datasets
 ├── tests/
-│   └── test_spectralhydro.py   # 7-test verification suite (FDT, Magnus-vs-jvp, EoS, Soft Ridge, conservation)
+│   └── test_spectralhydro.py   # 8-test verification suite (FDT, Magnus-vs-jvp, EoS, G2, Soft Ridge, conservation)
 └── examples/
     ├── benchmark_gpu.py                        # Raw GPU kernel timing benchmark
     ├── benchmark_methods_and_conservation.py   # Spectral vs FD/FEM speedup & energy conservation

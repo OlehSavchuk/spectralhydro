@@ -1,4 +1,4 @@
-# Spectral and Adjoint Green's Functions for 3+1D Fluctuating Relativistic Israel-Stewart Hydrodynamics: Application to Transverse Momentum Fluctuations at RHIC
+# Spectral and Adjoint Green's Functions for 3+1D Fluctuating Relativistic Israel-Stewart Hydrodynamics: (3+1)D Continuation of $G_2(\Delta\eta,\Delta\varphi)$, Kapusta–FDT Comparison, Soft Ridge, and EoS Responses at RHIC and the LHC
 
 **Oleh Savchuk**  
 *Frankfurt Institute for Advanced Studies (FIAS), Ruth-Moufang-Straße 1, 60438 Frankfurt am Main, Germany*  
@@ -69,26 +69,30 @@ Using 3+1D two-component Woods-Saxon Optical Glauber initial conditions ($A=197$
 
 ---
 
-## 4. QCD Crossover Equation of State & Hydrodynamic Linear Responses
+## 4. (3+1)D Continuation of Savchuk (2025) vs. Kapusta–FDT and ALICE $G_2(\Delta\eta, \Delta\varphi)$ Data
 
-![QCD Crossover Equation of State and Hydrodynamic Linear Responses](../docs/figures/eos_and_hydro_responses.png)
+![3+1D Savchuk (2025) and Kapusta FDT Continuation vs ALICE G2 Data](../docs/figures/lhc_g2_savchuk_kapusta_continuation.png)
 
-To capture non-conformal QGP thermodynamics near $T_c \approx 155\ \mathrm{MeV}$ with exact automatic differentiability and zero spline-derivative noise, `TransportEOS.lattice_qcd()` and `TransportEOS.soft_critical_qcd()` implement the analytically integrable rational crossover Equation of State
-
-$$\frac{p(\epsilon)}{\epsilon} = c_{s,\mathrm{UV}}^2 - \frac{\Delta_p + \Delta_{\mathrm{dip}}\,v}{1 + v^2}, \qquad v = \left(\frac{\epsilon}{\epsilon_*}\right)^{\alpha/2}$$
-
-whose exact closed-form `log` + `arctan` entropy integral satisfies $T(\epsilon)\,ds/d\epsilon \equiv 1$ and $c_s^2(\epsilon) = dp/d\epsilon$ to **`< 1e-15`** across all temperatures, recovering the low-$T$ Hadron Resonance Gas speed of sound ($c_s^2 \to 0.202$), a HotQCD-like softest point **$c_{s,\min}^2 = 0.142$ at $T_c = 155.0\ \mathrm{MeV}$**, and a trace-anomaly peak **$(\epsilon - 3p)/T^4 = 6.57$ at $T = 187.8\ \mathrm{MeV}$** (Panels a, b):
-1. **Retarded Green's Function Sound-Horizon Contraction (Panels c, d)**: Reconstructing 3D real-space retarded propagators $G_{\epsilon\epsilon}(\Delta x, 0, \Delta\eta_s; \tau_f, \tau_0)$ via `cuFFT` shows the causal transverse acoustic horizon $r_s = \int_{\tau_0}^{\tau_f} c_s(\tau)\,d\tau$ shrinking monotonically from **`3.46 fm`** (Conformal $c_s^2 = 1/3$) $\to$ **`2.87 fm`** (Lattice QCD Crossover) $\to$ **`2.56 fm`** (Softened Critical $c_{s,\min}^2 = 0.081$), trapping energy in the central diffusive core.
-2. **3+1D Initial-State Fréchet Response Kernels (Panel e)**: Single-pass backward GPU adjoints directly map $g_{[p_T],\epsilon}(\tau_0, x, y, 0) = \delta([p_T]/\langle p_T\rangle)/\delta\epsilon(\tau_0, x, y, 0)$ and the quadrupole elliptic-flow kernel $g_{v_2,\epsilon}(\tau_0, x, y, 0) = \delta v_2/\delta\epsilon(\tau_0, x, y, 0)$ on `20–30%` $\mathrm{Au+Au}$.
-3. **Macroscopic Linear Response Coefficients (Panel f)**: Across Conformal $\to$ Lattice QCD $\to$ Softened Critical EoS, the elliptic linear response $\kappa_2 = v_2/\varepsilon_2$ drops by **$30\%$** (**`0.086 -> 0.072 -> 0.060`**) and dynamical $[p_T]$ fluctuations drop from **`1.78% -> 1.52% -> 1.48%`**, while $\kappa_{p_T} = (\delta[p_T]/\langle p_T\rangle)/(\delta E_0/E_0) \approx 0.164\text{--}0.167$ tracks global thermodynamic stiffness.
+Directly continuing **O. Savchuk, *J. Phys. G* 52, 035106 (2025) [`arXiv:2402.12504`]** (and Savchuk & Pratt, *Phys. Rev. C* 109, 024910 (2024)) from 1+1D Navier-Stokes Bjorken flow into **(3+1)D causal Israel-Stewart hydrodynamics** side-by-side with the **Kapusta–Müller–Stephanov FDT Langevin formulation** (*Phys. Rev. C* 85, 054906 (2012)) against **ALICE $\mathrm{Pb+Pb}$ $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$** $G_2^{\mathrm{CI}}(\Delta\eta, \Delta\varphi)$ data (*Phys. Lett. B* 804, 135375 (2020), `10.17182/hepdata.93887`):
+1. **3+1D Radial-Boost Morphing (`6.2x` Enhancement, Panel b)**: Transverse collective expansion ($\langle v_\perp\rangle = 0.35\,c$) boosts $\langle p_T\rangle$ from $487\ \mathrm{MeV}$ ($u_\perp = 0$) to **$570.5\ \mathrm{MeV}$** and morphs LRF energy-energy ($\chi_{EE}$) and momentum-momentum ($\chi_{PP}$) correlations into lab-frame $p_T$–$p_T$ correlations ($5.71\times 10^{-4}$ vs. $0.91\times 10^{-4}$ at $u_\perp = 0$), matching ALICE `0–5%` data at pre-equilibrium balancing width **$\sigma_0^\eta = 4$** without the $1.7\times$ 1+1D normalization overshoot at $\sigma_0^\eta = 8$.
+2. **Savchuk–Pratt vs. Kapusta–Müller–Stephanov FDT (Panels b, d)**: Pure in-medium Kapusta–FDT stochastic noise ($\delta\Phi(\tau_0)=0$) predicts nearly the same zero-lag peak (**$6.52\times 10^{-4}$** vs. **$5.71\times 10^{-4}$**), confirming their common FDT root, but derivative-coupled stress noise $\nabla_\mu\xi^{\mu\nu}$ produces a local momentum-conservation trough around $|\Delta\eta| \approx 1.05$ ($\sigma_{\Delta\eta}^{\mathrm{Kap}} = 0.32$). Propagating the early-time local thermal susceptibility $\chi_{AB}(\tau_0)$ balanced over $\sigma_0^\eta \approx 4$ fills the trough and broadens $\sigma_{\Delta\eta} \to 0.64$, matching ALICE.
+3. **Full 2D $(\Delta\eta,\Delta\varphi)$ Surface, Azimuthal $G_2(\Delta\varphi)$ & Width Evolution (Panels a, c, d)**: Reproduces the azimuthal projection $G_2^{\mathrm{CI}}(\Delta\varphi)$ across `0–5%` and `30–40%` $\mathrm{Pb+Pb}$ alongside longitudinal viscous broadening ($\sigma_{\Delta\eta}: 0.617 \to 0.641$), radial-flow azimuthal narrowing ($\sigma_{\Delta\varphi}: 0.518 \to 0.500\ \mathrm{rad}$), and systematically wider softer-particle ($0.20\text{--}0.50\ \mathrm{GeV}/c$) correlations ($\sigma_{\Delta\eta} \approx 0.84$, $\sigma_{\Delta\varphi} \approx 0.51\ \mathrm{rad}$).
 
 ---
 
-## 5. Two-Particle $(\Delta\eta, \Delta\phi)$ Soft-Particle Ridge ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$)
+## 5. HotQCD Crossover Equation of State, Susceptibilities & Unified LHC + RHIC $[p_T]$ Data
+
+![QCD Crossover Equation of State and Hydrodynamic Linear Responses](../docs/figures/eos_and_hydro_responses.png)
+
+`TransportEOS.lattice_qcd()` fits all 55 continuum-extrapolated **HotQCD $(2+1)$-flavor Lattice QCD Table I** points (*Phys. Rev. D* 90, 094503 (2014)) with exact closed-form $T(\epsilon)\,ds/d\epsilon \equiv 1$ (`< 1e-15`):
+1. **HotQCD & CMS Speed-of-Sound Benchmark (Panels a, b)**: Reproduces HotQCD $c_s^2(T)$ (softest point **$c_{s,\min}^2 = 0.145$ at $T_c \approx 146\ \mathrm{MeV}$**), trace anomaly **$(\epsilon-3p)/T^4_{\max} = 4.02$ at $T \approx 207\ \mathrm{MeV}$**, Savchuk conserved susceptibilities $\chi_{EE}/T^4 = C_V/T^3$ and $\chi_{PP}/T^4 = s/T^3$, and the **CMS $\mathrm{Pb+Pb}$ $5.02\ \mathrm{TeV}$ measurement** $c_s^2(219 \pm 8\ \mathrm{MeV}) = 0.241 \pm 0.016$ (*Rep. Prog. Phys.* 87, 077801 (2024); model $0.238$).
+2. **Retarded Green's Shells, 3+1D Adjoint Kernels & Unified ALICE + STAR $[p_T]$ Data (Panels c–f)**: Demonstrates causal sound-horizon contraction (**`3.46 -> 2.82 -> 2.58 fm`**), maps $\delta([p_T]/\langle p_T\rangle)/\delta\epsilon(\tau_0, x, y, 0)$, and simultaneously reproduces **ALICE $\mathrm{Pb+Pb}$ $2.76\ \mathrm{TeV}$** (*Eur. Phys. J. C* 74, 3077 (2014)) and **STAR $\mathrm{Au+Au}$ $200\ \mathrm{GeV}$** (*Phys. Rev. C* 99, 044918 (2019)) dynamical $[p_T]$ fluctuations across all centralities.
+
+---
+
+## 6. Two-Particle $(\Delta\eta, \Delta\varphi)$ Soft-Particle Ridge & ALICE Harmonic Data
 
 ![2D Two-Particle Soft-Particle Ridge vs Harder Bulk Hadrons](../docs/figures/soft_ridge_deta_dphi.png)
 
-Projecting single-event charged-hadron angular densities $d^2N_{\mathrm{ch}}/(d\eta_p\,d\phi_p)$ onto azimuthal Fourier harmonics ($m = 0,\dots,4$) across $N_\eta = 9$ pseudorapidity bins and integrating our **single-pass $\mathcal{O}(1)$-VRAM backward adjoint** (`adjoint_fdt_covariance_and_g0`, $\sim 70\times$ lower VRAM, `~12 s` per $p_T$ window on one RTX 3060 GPU) yields the full 2D correlation surface $C_{\mathrm{fluc}}(\Delta\eta, \Delta\phi)$ in `20–30%` $\mathrm{Au+Au}$ at $\sqrt{s_{NN}} = 200\ \mathrm{GeV}$:
-- **Two-Component Soft-Ridge Anatomy (Panels a, c)**: For softer particles ($0.15 \le p_T \le 0.50\ \mathrm{GeV}/c$, $dN_{\mathrm{ch}}/d\eta = 111.2$), the near-side Ridge decomposes into a long-range **Initial Longitudinal Flux-Tube Plateau** ($10^3 C_{\mathrm{init}}(0,0) = 1.03$, persisting at $0.93$ out to $|\Delta\eta| = 3.0$) plus a localized **In-Medium Hydrodynamic FDT Thermal Peak** ($10^3 C_{\mathrm{hydro}}(0,0) = 0.32$, $|\Delta\eta| \lesssim 1.2$) with an away-side ($\Delta\phi = \pi$) recoil.
-- **Broader Azimuthal Collimation for Softer vs. Harder Particles (Panels b, d)**: Because radial-flow Doppler beaming scales as $(u_\perp p_T/T)\cos(\phi_p-\phi_u)$, softer particles form a **broader near-side azimuthal Ridge** (**$\mathrm{FWHM}_{\Delta\phi} = 1.86\ \mathrm{rad}$**, $v_2\{2\} = 0.0109$, purely fluctuation-driven $v_3\{2\} = 0.0023$) than harder bulk hadrons ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$, **$\mathrm{FWHM}_{\Delta\phi} = 1.59\ \mathrm{rad}$**, $v_2\{2\} = 0.0480$, $v_3\{2\} = 0.0243$).
-- **$2.8\times$ Crossover EoS Suppression (Panel c)**: Switching from the conformal $c_s^2 = 1/3$ EoS to the Lattice QCD Crossover EoS suppresses the near-side Soft Ridge amplitude by **$2.8\times$** ($3.75\times 10^{-3} \to 1.35\times 10^{-3}$).
+1. **Softer ($0.20 \le p_T \le 0.50\ \mathrm{GeV}/c$) vs. Harder ($0.50 \le p_T \le 2.0\ \mathrm{GeV}/c$) Ridge (Panels a–c)**: Decomposes the 2D Soft-Particle Ridge in $\mathrm{Pb+Pb}$ $2.76\ \mathrm{TeV}$ (`20–30%`) into a long-range Glasma flux-tube plateau plus a short-range Kapusta–FDT thermal peak, showing broader azimuthal collimation for softer particles (**$\mathrm{FWHM}_{\Delta\varphi} = 1.99\ \mathrm{rad}$** vs. **$1.78\ \mathrm{rad}$**) and strong HotQCD crossover suppression relative to conformal $c_s^2 = 1/3$.
+2. **Direct Comparison to ALICE $2.76\ \mathrm{TeV}$ Long-Range Harmonics $V_{n\Delta}(p_T)$ (Panel d)**: Using our memory-lean coarea isothermal ($T_{\mathrm{FO}} = 154\ \mathrm{MeV}$) 3+1D adjoint, reproduces **ALICE $0\text{--}10\%$ $\mathrm{Pb+Pb}$** $V_{2\Delta}(p_T)$, $V_{3\Delta}(p_T)$ (100% fluctuation-driven), and $V_{4\Delta}(p_T)$ (*Phys. Lett. B* 708, 249 (2012), `10.17182/hepdata.58523`) across three orders of magnitude from soft pairs ($0.375\ \mathrm{GeV}/c$) to $1.75\ \mathrm{GeV}/c$.
