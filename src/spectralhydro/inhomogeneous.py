@@ -460,21 +460,27 @@ def _etd_phi_functions(x: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
     return E, phi1, phi2
 
 
+def _c_inf_ceiling(val: jax.Array, vmax: jax.Array | float, delta: jax.Array | float) -> jax.Array:
+    """C-infinity upper ceiling equal to `val` for val << vmax - delta and `vmax` for val >> vmax."""
+    return vmax - delta * jax.nn.softplus((vmax - val) / delta)
+
+
 def _regulate_nonlinear_halo(eos: TransportEOS, phi: jax.Array) -> jax.Array:
-    """Smoothly keep eps >= eps_reg, bound halo 4-velocity |u| <= 3.5, and |pi| <= 0.85 w."""
+    """Keep eps >= eps_reg and bound dilute-halo velocity/shear with zero drag in the QGP core."""
     eps_s = eos.regularize_eps(phi[..., 0])
     w_s = eps_s + eos.pressure(eps_s)
 
     u_sp = phi[..., 1:4]
-    u_norm = jnp.sqrt(jnp.sum(u_sp * u_sp, axis=-1, keepdims=True) + 1e-24)
-    u_max = 3.5  # v <= 0.961 c smooth relativistic ceiling preventing dilute-halo runaway
-    u_reg = jnp.where(u_norm > 1e-10, u_sp * jnp.tanh(u_norm / u_max) * (u_max / u_norm), u_sp)
+    u_norm = jnp.sqrt(jnp.sum(u_sp * u_sp, axis=-1, keepdims=True) + 1e-12)
+    u_eff = _c_inf_ceiling(u_norm, 1.55, 0.12)
+    u_reg = u_sp * (u_eff / u_norm)
 
     pi_c = phi[..., 5:10]
-    pi_norm = jnp.sqrt(jnp.sum(pi_c * pi_c, axis=-1, keepdims=True) + 1e-24)
-    max_pi = 0.85 * w_s[..., None]
-    scale_pi = jnp.tanh(pi_norm / max_pi) * (max_pi / pi_norm)
-    pi_reg = jnp.where(pi_norm > 1e-10, pi_c * scale_pi, pi_c)
+    pi_norm = jnp.sqrt(jnp.sum(pi_c * pi_c, axis=-1, keepdims=True) + 1e-12)
+    max_pi = 0.58 * w_s[..., None]
+    delta_pi = jnp.maximum(0.06 * w_s[..., None], 1e-6)
+    pi_eff = _c_inf_ceiling(pi_norm, max_pi, delta_pi)
+    pi_reg = pi_c * (pi_eff / pi_norm)
     return phi.at[..., 0].set(eps_s).at[..., 1:4].set(u_reg).at[..., 5:10].set(pi_reg)
 
 

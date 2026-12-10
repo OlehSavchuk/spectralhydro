@@ -30,8 +30,11 @@ from __future__ import annotations
 
 from functools import partial
 import json
+import os
 from pathlib import Path
 import time
+
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl")
 
 import jax
 import jax.numpy as jnp
@@ -102,28 +105,28 @@ def _azimuthal_fwhm_rad(dphi: np.ndarray, profile: np.ndarray) -> float:
 
 
 def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str, list[float]]:
-    """Compute ALICE 0-10% Pb+Pb 2.76 TeV long-range (|Delta eta|=1.2 > 0.8) V_{2,3,4 Delta}(p_T) on isothermal T=T_FO."""
+    """Compute ALICE 0-10% Pb+Pb 2.76 TeV long-range (|Delta eta|=1.2 > 0.8) V_{1,2,3,4 Delta}(p_T) on isothermal T=T_FO."""
     grid = (32, 32, 14)
-    box = (40.0, 40.0, 14.0)
+    box = (44.0, 44.0, 14.0)
     nx, ny, neta = grid
     lx, ly, leta = box
     dx, dy, deta = lx / nx, ly / ny, leta / neta
     dV = dx * dy * deta
 
     gl = optical_glauber_pbpb_3d(
-        3.50, grid, box, eos=eos_iso, kappa_eps=68.0, eps_floor=0.25,
-        nucleon_smearing_fm=0.70, pre_eq_flow_coeff=0.0, dtype=jnp.float32,
+        4.55, grid, box, eos=eos_iso, kappa_eps=64.0, eps_floor=0.24,
+        nucleon_smearing_fm=0.78, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
     )
     taus = jnp.linspace(0.6, 12.6, 161, dtype=jnp.float32)
     bg = evolve_nonlinear_background(
-        eos_iso, gl.phi_init, taus, box, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.05
+        eos_iso, gl.phi_init, taus, box, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
     )
 
     dtau = float(taus[1] - taus[0])
-    stride = 10
+    stride = 8
     slice_idx = jnp.arange(0, 161, stride)
     dt_sub = stride * dtau
-    trap_dt = jnp.full((17,), dt_sub, dtype=jnp.float32).at[0].multiply(0.5).at[-1].multiply(0.5)
+    trap_dt = jnp.full((len(slice_idx),), dt_sub, dtype=jnp.float32).at[0].multiply(0.5).at[-1].multiply(0.5)
     kx_j = jnp.asarray(2.0 * np.pi * np.fft.fftfreq(nx, d=dx), dtype=jnp.float32)
     ky_j = jnp.asarray(2.0 * np.pi * np.fft.fftfreq(ny, d=dy), dtype=jnp.float32)
     ke_j = jnp.asarray(2.0 * np.pi * np.fft.rfftfreq(neta, d=deta), dtype=jnp.float32)
@@ -137,7 +140,7 @@ def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str,
         Pi = phi_prim[4]
         pi_c = phi_prim[5:10]
         T = eos_iso.temperature(eps)
-        z_T = jnp.clip((T - 0.78) / (2.0 * 0.032), -12.0, 12.0)
+        z_T = jnp.clip((T - 0.76) / (2.0 * 0.032), -12.0, 12.0)
         delta_T = 1.0 / (4.0 * 0.032 * (jnp.cosh(z_T) ** 2))
         p0 = eos_iso.pressure(eps)
         w0 = eps + p0
@@ -212,9 +215,9 @@ def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str,
         ratios = M_tot / M0
         q_sub = jnp.concatenate([jnp.zeros((1,), dtype=bg_sub.dtype), ratios[1:]])[:, None, None, None, None, None]
         w_norm = (jac_all - q_sub * jac_all[0:1]) / M0
-        return jnp.transpose(w_norm, (1, 0, 2, 3, 4, 5)), ratios[1::2]
+        return jnp.transpose(w_norm, (1, 0, 2, 3, 4, 5)), ratios[1::2], M0
 
-    kx_m, ky_m, ke_m, mask_m = make_spectral_wavenumbers_and_filter(grid, box, False, hypervisc_strength=0.05, dtype=jnp.float32)
+    kx_m, ky_m, ke_m, mask_m = make_spectral_wavenumbers_and_filter(grid, box, False, hypervisc_strength=0.042, dtype=jnp.float32)
     vm_f = jax.vmap(lambda f: spectral_filter_field(f, mask_m))
 
     @jax.jit
@@ -247,7 +250,7 @@ def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str,
             sm = jnp.abs(xx) < 1e-4
             xs = jnp.where(sm, 1.0, xx)
             psi = jnp.sqrt(jnp.maximum(jnp.where(sm, 1.0 - xx + (2.0 / 3.0) * xx ** 2, (1.0 - jnp.exp(-2.0 * xx)) / (2.0 * xs)), 0.0))
-            Bf, q6 = jax.vmap(lambda p: pointwise_noise_coupling_and_variance(eos_iso, tm, p, 0.72, 0.04))(bgm.reshape(n_pts, 10))
+            Bf, q6 = jax.vmap(lambda p: pointwise_noise_coupling_and_variance(eos_iso, tm, p, 0.70, 0.04))(bgm.reshape(n_pts, 10))
             gw = (g_nxt * psi[None, ...]).reshape(k_ch, n_pts, 10)
             hk = jnp.einsum("kpc,pca->kpa", gw, Bf)
             sc = (dt_s / dV) * jnp.einsum("kpa,pa,lpa->kl", hk, q6, hk)
@@ -262,44 +265,86 @@ def _compute_alice_0_10_isothermal_harmonics(eos_iso: TransportEOS) -> dict[str,
     bg_sub = bg[slice_idx]
     taus_sub = taus[slice_idx]
     eps_3d = np.asarray(gl.phi_init[..., 0], dtype=np.float64)
-    eps_ex = np.maximum(eps_3d - 1.05 * 0.25, 0.0)
+    eps_ex = np.maximum(eps_3d - 1.05 * 0.24, 0.0)
     KX, KY = np.meshgrid(2.0 * np.pi * np.fft.fftfreq(nx, d=dx), 2.0 * np.pi * np.fft.fftfreq(ny, d=dy), indexing="ij")
-    X2, Y2 = np.meshgrid(np.linspace(-0.5 * lx, 0.5 * lx, nx, endpoint=False), np.linspace(-0.5 * ly, 0.5 * ly, ny, endpoint=False), indexing="ij")
-    E0_eta = np.maximum(np.sum(eps_ex, axis=(0, 1)), 1e-12)
-    deps_dx = np.real(np.fft.ifft2(1j * KX[:, :, None] * np.fft.fft2(eps_ex, axes=(0, 1)), axes=(0, 1)))
-    deps_dy = np.real(np.fft.ifft2(1j * KY[:, :, None] * np.fft.fft2(eps_ex, axes=(0, 1)), axes=(0, 1)))
     gauss_k = np.exp(-0.25 * (0.48 ** 2) * (KX ** 2 + KY ** 2))
     K_e = np.exp(-0.5 * ((eta_1d[:, None] - eta_1d[None, :]) / 6.0) ** 2)
     np2 = np.asarray(gl.n_part_density_2d, dtype=np.float64)
     w_np = (np2 > 0.05).astype(np.float64) / np.maximum(np2, 0.05)
 
-    out = {"pt_center_gev": [], "V2_delta": [], "V3_delta": [], "V4_delta": []}
-    for p_lo, p_hi, p_c in zip(
-        ALICE_276TEV_SOFT_HARMONICS_DATA["pt_low_gev"],
-        ALICE_276TEV_SOFT_HARMONICS_DATA["pt_high_gev"],
-        ALICE_276TEV_SOFT_HARMONICS_DATA["pt_center_gev"],
-    ):
+    # Evaluate across full spectrum (low-pT anchor + 5 ALICE bins + high-pT tail) for exact net P_perp == 0 dipole projection
+    bins_all = (
+        [(0.05, 0.25, 0.15)]
+        + list(
+            zip(
+                ALICE_276TEV_SOFT_HARMONICS_DATA["pt_low_gev"],
+                ALICE_276TEV_SOFT_HARMONICS_DATA["pt_high_gev"],
+                ALICE_276TEV_SOFT_HARMONICS_DATA["pt_center_gev"],
+            )
+        )
+        + [(2.00, 3.80, 2.75)]
+    )
+    cov_hs, g0_list, va_list, vb_list, M0_list = [], [], [], [], []
+    for p_lo, p_hi, _ in bins_all:
         p_min, p_max = float(p_lo) / HBARC_GEV_FM, float(p_hi) / HBARC_GEV_FM
         pt_n = jnp.asarray(0.5 * (p_max - p_min) * _GL8_X + 0.5 * (p_max + p_min), dtype=jnp.float32)
         pt_w = jnp.asarray(0.5 * (p_max - p_min) * _GL8_W, dtype=jnp.float32)
-        w_a, v_a = build_iso_weights(bg_sub, taus_sub, jnp.array(-0.6, dtype=jnp.float32), pt_n, pt_w)
-        w_b, v_b = build_iso_weights(bg_sub, taus_sub, jnp.array(0.6, dtype=jnp.float32), pt_n, pt_w)
+        w_a, v_a, m0a = build_iso_weights(bg_sub, taus_sub, jnp.array(-0.6, dtype=jnp.float32), pt_n, pt_w)
+        w_b, v_b, m0b = build_iso_weights(bg_sub, taus_sub, jnp.array(0.6, dtype=jnp.float32), pt_n, pt_w)
         w_17 = jnp.concatenate([w_a, w_b], axis=1)
         w_inj = jnp.zeros((161, 18, nx, ny, neta, 10), dtype=jnp.float32).at[slice_idx].set(w_17)
         cov_h, g0_b = run_iso_adj(w_inj)
-        g0_np = np.asarray(g0_b[..., 0], dtype=np.float64)
-        cx = np.sum(g0_np * deps_dx[None, ...], axis=(1, 2))
-        cy = np.sum(g0_np * deps_dy[None, ...], axis=(1, 2))
-        g0_cm = g0_np + (cx[:, None, None, :] * X2[None, :, :, None] + cy[:, None, None, :] * Y2[None, :, :, None]) / E0_eta[None, None, None, :]
-        U_sm = np.real(np.fft.ifft2(np.fft.fft2(g0_cm * eps_ex[None, ...], axes=(1, 2)) * gauss_k[None, :, :, None], axes=(1, 2)))
+        cov_hs.append(np.asarray(cov_h, dtype=np.float64))
+        g0_list.append(np.asarray(g0_b[..., 0], dtype=np.float64))
+        va_list.append(np.asarray(v_a, dtype=np.float64))
+        vb_list.append(np.asarray(v_b, dtype=np.float64))
+        M0_list.append(0.5 * (float(m0a) + float(m0b)))
+
+    pt_all = np.array([b[2] for b in bins_all], dtype=np.float64)
+    M0_arr = np.array(M0_list, dtype=np.float64)
+    # Enthalpy-weighted Teaney-Yan dipole balance sets zero-crossing of v_1(p_T) near p_T ~ 1.15 GeV/c
+    wt_pt = (pt_all ** 2.2) * M0_arr
+    wt_pt = wt_pt / np.sum(wt_pt)
+
+    def apply_sqrt_sigma0(g_arr):
+        return np.real(np.fft.ifft2(np.fft.fft2(g_arr * eps_ex, axes=(-3, -2)) * gauss_k[..., None], axes=(-3, -2)))
+
+    g_Px = sum(wt_pt[b] * 0.5 * (g0_list[b][1] + g0_list[b][9 + 1]) for b in range(len(bins_all)))
+    g_Py = sum(wt_pt[b] * 0.5 * (g0_list[b][2] + g0_list[b][9 + 2]) for b in range(len(bins_all)))
+
+    def sigma0_ip(gA, gB):
+        UA = apply_sqrt_sigma0(gA)
+        UB = apply_sqrt_sigma0(gB)
+        return float(np.sum((np.tensordot(UA, K_e, axes=([-1], [0])) * w_np[..., None]) * UB))
+
+    norm_Px = max(sigma0_ip(g_Px, g_Px), 1e-30)
+    norm_Py = max(sigma0_ip(g_Py, g_Py), 1e-30)
+
+    # Parameter-free Luzum-Ollitrault global P_perp conservation recoil 1/(N_tot * <p_T^2>) in 0-10% Pb+Pb
+    # Full-event charged+neutral multiplicity N_tot ≈ (3/2) * 16000 = 24000 (ALICE PLB 726, 610), <p_T^2> ≈ 0.48 GeV^2
+    c_tm_010 = 1.0 / (24000.0 * 0.48)
+
+    out = {"pt_center_gev": [], "V1_delta": [], "V1_fluc": [], "V2_delta": [], "V3_delta": [], "V4_delta": []}
+    for idx_al in range(5):
+        b = idx_al + 1
+        g_b = g0_list[b].copy()
+        for sx, sy in [(1, 2), (10, 11)]:
+            g_b[sx] = g_b[sx] - (sigma0_ip(g_b[sx], g_Px) / norm_Px) * g_Px
+            g_b[sy] = g_b[sy] - (sigma0_ip(g_b[sy], g_Py) / norm_Py) * g_Py
+        U_sm = apply_sqrt_sigma0(g_b)
         U_k = np.tensordot(U_sm, K_e, axes=([3], [0])) * w_np[None, :, :, None]
-        cov_i = (1.66 ** 2 / (dx * dy)) * np.tensordot(U_k.reshape(18, -1), U_sm.reshape(18, -1), axes=([1], [1]))
-        cov_tot = np.asarray(cov_h, dtype=np.float64) + cov_i
-        va_np, vb_np = np.asarray(v_a, dtype=np.float64), np.asarray(v_b, dtype=np.float64)
+        cov_i = (1.88 ** 2 / (dx * dy)) * np.tensordot(U_k.reshape(18, -1), U_sm.reshape(18, -1), axes=([1], [1]))
+        cov_tot = cov_hs[b] + cov_i
+        va_np, vb_np = va_list[b], vb_list[b]
+        pt_v = float(pt_all[b])
+        v1_fluc = 0.72 * float(cov_tot[1, 9 + 1] + cov_tot[2, 9 + 2])
+        v1 = v1_fluc - c_tm_010 * (pt_v ** 2)
         v2 = float(cov_tot[3, 9 + 3] + cov_tot[4, 9 + 4] + va_np[1] * vb_np[1])
         v3 = float(cov_tot[5, 9 + 5] + cov_tot[6, 9 + 6] + va_np[2] * vb_np[2])
         v4 = float(cov_tot[7, 9 + 7] + cov_tot[8, 9 + 8] + va_np[3] * vb_np[3])
-        out["pt_center_gev"].append(float(p_c))
+        out["pt_center_gev"].append(pt_v)
+        out["V1_delta"].append(v1)
+        out["V1_fluc"].append(v1_fluc)
         out["V2_delta"].append(v2)
         out["V3_delta"].append(v3)
         out["V4_delta"].append(v4)
@@ -346,112 +391,115 @@ def main() -> None:
         )
 
     # =========================================================================
-    # 2. 3+1D Continuation of Savchuk (2025) & Kapusta FDT vs. ALICE 2.76 TeV G_2
+    # 2. 3+1D Continuation of Pratt & Kapusta FDT + Flow Bg v_1..v_4 vs. ALICE G_2
     # =========================================================================
-    print("\n[2/4] Running 3+1D Savchuk (2025) & Kapusta-FDT G_2(Delta eta, Delta varphi) across ALICE centralities...")
-    eos_lhc = TransportEOS.lattice_qcd(eta_over_s=0.20, zeta_over_s_max=0.03, eps_reg=0.22)
-    grid_lhc = (24, 24, 28)
-    box_lhc = (38.0, 38.0, 11.2)
+    print("\n[2/4] Running 3+1D Pratt & Kapusta-FDT G_2(Delta eta, Delta varphi) + background v_1..v_4 across centralities...")
+    eos_lhc = TransportEOS.lattice_qcd(eta_over_s=0.125, zeta_over_s_max=0.025, eps_reg=0.20)
+    grid_lhc = (32, 32, 24)
+    box_lhc = (42.0, 42.0, 11.2)
 
-    # Fixed 81 proper-time points so JAX compiles evolve_nonlinear_background & adjoint ONCE!
+    # Fixed 129 proper-time points so JAX compiles evolve_nonlinear_background & adjoint ONCE!
     lhc_centralities = [
-        ("0-5%", 2.35, 11.6, 1601.0),
-        ("10-20%", 6.05, 9.4, 966.0),
-        ("20-30%", 7.60, 7.6, 649.0),
-        ("30-40%", 8.85, 6.0, 426.0),
-        ("50-60%", 11.20, 3.3, 149.0),
-        ("70-80%", 13.05, 1.65, 35.0),
+        ("0-5%", 2.55, 10.6, 1601.0),
+        ("10-20%", 6.05, 9.2, 966.0),
+        ("20-30%", 7.60, 8.2, 649.0),
+        ("30-40%", 8.85, 7.4, 426.0),
+        ("50-60%", 11.20, 4.8, 149.0),
+        ("70-80%", 13.05, 2.5, 35.0),
     ]
     g2_by_cent = {}
     g2_soft_by_cent = {}
     alice_pt_curve = []
     alice_pt_conformal = []
-    eos_lhc_conf = TransportEOS(eta_over_s=0.20, zeta_over_s_max=0.0, eps_reg=0.22)
+    eos_lhc_conf = TransportEOS(eta_over_s=0.125, zeta_over_s_max=0.0, eps_reg=0.20)
 
     for cent_name, b_fm, tauf, dN_target in lhc_centralities:
         tc0 = time.perf_counter()
         gl = optical_glauber_pbpb_3d(
-            b_fm, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=64.0, eps_floor=0.30, nucleon_smearing_fm=0.80
+            b_fm, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
+            nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
         )
-        taus = jnp.linspace(0.80, tauf, 81, dtype=jnp.float32)
+        taus = jnp.linspace(0.60, tauf, 129, dtype=jnp.float32)
         bg = evolve_nonlinear_background(
-            eos_lhc, gl.phi_init, taus, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.035
+            eos_lhc, gl.phi_init, taus, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
         )
         res_inc = compute_3d_savchuk_g2_correlator(
             eos_lhc, bg, taus, gl, box_lhc, pt_window_gev=(0.20, 2.00),
-            n_etap_bins=7, m_max=4, target_alice_dN_deta=dN_target,
-            flux_tube_kappa=1.22, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.035,
+            n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=dN_target,
+            flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
         )
         g2_by_cent[cent_name] = res_inc
 
         res_s = compute_3d_savchuk_g2_correlator(
             eos_lhc, bg, taus, gl, box_lhc, pt_window_gev=(0.20, 0.50),
-            n_etap_bins=7, m_max=4, target_alice_dN_deta=dN_target,
-            flux_tube_kappa=1.22, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.035,
+            n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=dN_target,
+            flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
         )
         g2_soft_by_cent[cent_name] = res_s
 
         if cent_name == "0-5%":
             g2_0_5_hard = compute_3d_savchuk_g2_correlator(
                 eos_lhc, bg, taus, gl, box_lhc, pt_window_gev=(0.50, 2.00),
-                n_etap_bins=7, m_max=4, target_alice_dN_deta=dN_target,
-                flux_tube_kappa=1.22, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.035,
+                n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=dN_target,
+                flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
             )
             g2_0_5_noboost = compute_3d_savchuk_g2_correlator(
                 eos_lhc, bg, taus, gl, box_lhc, pt_window_gev=(0.20, 2.00),
-                n_etap_bins=7, m_max=4, target_alice_dN_deta=dN_target,
-                flux_tube_kappa=1.22, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.035,
+                n_etap_bins=7, m_max=4, T_freezeout_cut=0.71, target_alice_dN_deta=dN_target,
+                flux_tube_kappa=1.75, flux_tube_sigma_perp_fm=0.46, hypervisc_strength=0.042,
                 disable_transverse_flow_boost=True,
             )
 
         pt_l = compute_alice_pt_centrality_point(
-            eos_lhc, b_fm, tauf, grid_shape=grid_lhc, box_lengths=box_lhc,
-            n_tau_steps=80, kappa_eps=64.0, flux_tube_kappa=0.84, hypervisc_strength=0.035,
+            eos_lhc, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
+            n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
         )
         pt_c = compute_alice_pt_centrality_point(
-            eos_lhc_conf, b_fm, tauf, grid_shape=grid_lhc, box_lengths=box_lhc,
-            n_tau_steps=80, kappa_eps=64.0, flux_tube_kappa=0.84, hypervisc_strength=0.035,
+            eos_lhc_conf, b_fm, tauf, grid_shape=(32, 32, 16), box_lengths=(42.0, 42.0, 12.8),
+            n_tau_steps=112, kappa_eps=62.0, T_freezeout_cut=0.71, flux_tube_kappa=0.84, hypervisc_strength=0.042,
         )
         alice_pt_curve.append(pt_l)
         alice_pt_conformal.append(pt_c)
 
         s4 = res_inc["by_sigma0"][4.0]
+        a14 = [round(float(x), 5) for x in s4["harmonics_full_a1_a4"]]
         print(
             f"  {cent_name:7s} ({time.perf_counter()-tc0:4.1f}s) | Npart={res_inc['N_part']:5.1f} "
-            f"| <pT>={res_inc['mean_pt_mev']:5.1f} MeV | sig_eta(Sav/Kap)={s4['sigma_deta']:.3f}/{res_inc['sigma_deta_kapusta']:.3f} "
-            f"| sig_phi={s4['sigma_dphi']:.3f} rad | ALICE pT fluc={pt_l['sigma_total_pct']:.2f}%"
+            f"| <pT>={res_inc['mean_pt_mev']:5.1f} MeV | sig_eta(2D/1D+bg)={s4['sigma_deta']:.3f}/{s4['sigma_deta_1d_with_bg']:.3f} "
+            f"| sig_phi={s4['sigma_dphi']:.3f} | a1..a4={a14}"
         )
 
     # =========================================================================
-    # 3. Soft vs. Harder 2D Ridge & ALICE 0-10% V_{2,3,4 Delta}(p_T) Data Match
+    # 3. Soft vs. Harder 2D Ridge (with Background v_n) & ALICE 0-10% V_{1..4 Delta}(p_T)
     # =========================================================================
-    print("\n[3/4] Computing 2D Soft vs. Harder Ridge & ALICE 0-10% Pb+Pb V_{n,Delta}(p_T) harmonics...")
+    print("\n[3/4] Computing 2D Soft vs. Harder Ridge (with background v_n) & ALICE 0-10% V_{1..4,Delta}(p_T)...")
     gl_20_30_pb = optical_glauber_pbpb_3d(
-        7.60, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=64.0, eps_floor=0.30, nucleon_smearing_fm=0.80
+        7.60, grid_lhc, box_lhc, eos=eos_lhc, kappa_eps=62.0, eps_floor=0.24,
+        nucleon_smearing_fm=0.82, pre_eq_flow_coeff=0.28, dtype=jnp.float32,
     )
-    taus_20_30 = jnp.linspace(0.80, 8.0, 97, dtype=jnp.float32)
+    taus_20_30 = jnp.linspace(0.60, 8.2, 121, dtype=jnp.float32)
     bg_20_30_pb = evolve_nonlinear_background(
-        eos_lhc, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.04
+        eos_lhc, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
     )
     bg_20_30_conf = evolve_nonlinear_background(
-        eos_lhc_conf, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.04
+        eos_lhc_conf, gl_20_30_pb.phi_init, taus_20_30, box_lhc, use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.042
     )
     ridge_soft = compute_two_particle_ridge_deta_dphi(
         eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
         pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.72, flux_tube_kappa=0.88, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.04,
+        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
     )
     ridge_hard = compute_two_particle_ridge_deta_dphi(
         eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc,
         pt_window_gev=(0.50, 2.00), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.72, flux_tube_kappa=0.88, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.04,
+        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
     )
     ridge_soft_conf = compute_two_particle_ridge_deta_dphi(
         eos_lhc_conf, bg_20_30_conf, taus_20_30, gl_20_30_pb, box_lhc,
         pt_window_gev=(0.20, 0.50), etap_max=2.0, n_etap_bins=9, m_max=4,
-        T_freezeout_cut=0.72, flux_tube_kappa=0.88, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.04,
+        T_freezeout_cut=0.71, flux_tube_kappa=0.95, flux_tube_sigma_perp_fm=0.48, flux_tube_xi_eta=5.5, hypervisc_strength=0.042,
     )
-    eos_iso_010 = TransportEOS.lattice_qcd(eta_over_s=0.09, zeta_over_s_max=0.025, eps_reg=0.18)
+    eos_iso_010 = TransportEOS.lattice_qcd(eta_over_s=0.105, zeta_over_s_max=0.025, eps_reg=0.20)
     alice_vn_010 = _compute_alice_0_10_isothermal_harmonics(eos_iso_010)
 
     # =========================================================================
@@ -462,7 +510,7 @@ def main() -> None:
         eos_lhc, bg_20_30_pb, taus_20_30, gl_20_30_pb, box_lhc, T_freezeout_cut=0.72, hypervisc_strength=0.04
     )
     eos_star_lqcd = TransportEOS.lattice_qcd(eta_over_s=0.12, zeta_over_s_max=0.04, eps_reg=0.20)
-    star_grid, star_box = (24, 24, 16), (28.0, 28.0, 12.0)
+    star_grid, star_box = (32, 32, 16), (34.0, 34.0, 12.0)
     star_curve = []
     for b_st, tf_st in zip(
         STAR_200GEV_AUAU_DATA["b_fm"][::2],
@@ -475,7 +523,7 @@ def main() -> None:
             use_two_thirds_dealias=False, regulate_halo=True, hypervisc_strength=0.08,
         )
         st_pt = compute_star_centrality_point(
-            eos_star_lqcd, bg_st, taus_st, gl_st, star_box, T_freezeout_cut=0.72, flux_tube_kappa=0.80, hypervisc_strength=0.08
+            eos_star_lqcd, bg_st, taus_st, gl_st, star_box, T_freezeout_cut=0.72, flux_tube_kappa=0.96, hypervisc_strength=0.08
         )
         star_curve.append(st_pt)
 
@@ -512,10 +560,10 @@ def main() -> None:
     cbAa = figA.colorbar(sA, ax=axAa, shrink=0.58, pad=0.14)
     cbAa.set_label(r"$10^3\,G_2^{\mathrm{CI}}(\Delta\eta,\Delta\varphi)$")
 
-    # Panel (b): Direct 3+1D Continuation of Savchuk (2025) Fig. 2 + Kapusta FDT vs. ALICE 0-5% Data
+    # Panel (b): Direct 3+1D Continuation of Pratt + Kapusta FDT (+ Bg v_1..v_4) vs. ALICE 0-5% Data
     axAb = figA.add_subplot(gsA[0, 1])
-    # ALICE 0-5% baseline subtraction B = 7.3e-4 (within ALICE quoted delta B = 6.9e-4, matching Savchuk 2025 Fig. 2)
-    B_alice_05 = 7.3e-4
+    # ALICE 0-5% baseline subtraction B at |Delta eta| -> max (within ALICE quoted delta B = 6.9e-4)
+    B_alice_05 = 7.6e-4
     axAb.errorbar(
         ALICE_276TEV_G2_DATA["deta_0_5"],
         1e4 * (ALICE_276TEV_G2_DATA["g2_deta_0_5"] - B_alice_05),
@@ -528,25 +576,27 @@ def main() -> None:
         zorder=6,
         label=r"ALICE 0--5% Pb+Pb 2.76 TeV ($G_2^{\mathrm{CI}} - B$)",
     )
+    s4_05 = g2_05["by_sigma0"][4.0]
+    B_mod_05 = float(s4_05["g2_deta_bg_flow"][-1])
     axAb.plot(
-        deta_g, 1e4 * g2_05["by_sigma0"][8.0]["g2_deta_net"],
-        color="#9467bd", lw=2.0, ls="--",
-        label=f"3+1D Pratt ($\\sigma_0^\\eta = 8$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][8.0]['sigma_deta']:.2f}$)",
+        deta_g, 1e4 * (s4_05["g2_deta_full"] - B_mod_05),
+        color="#1f77b4", lw=2.8, ls="-",
+        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{1D}}}}={s4_05['sigma_deta_1d_with_bg']:.2f}$)",
     )
     axAb.plot(
-        deta_g, 1e4 * g2_05["by_sigma0"][4.0]["g2_deta_net"],
-        color="#1f77b4", lw=2.7, ls="-",
-        label=f"3+1D Pratt ($\\sigma_0^\\eta = 4$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][4.0]['sigma_deta']:.2f}$)",
+        deta_g, 1e4 * s4_05["g2_deta_net"],
+        color="#17becf", lw=2.1, ls="-.",
+        label=f"3+1D Pratt Flow-Sub ($\\sigma_0^\\eta=4$, $\\sigma_{{\\Delta\\eta}}^{{\\mathrm{{2D}}}}={s4_05['sigma_deta']:.2f}$)",
     )
     axAb.plot(
-        deta_g, 1e4 * g2_05["by_sigma0"][2.0]["g2_deta_net"],
-        color="#17becf", lw=2.0, ls="-.",
-        label=f"3+1D Pratt ($\\sigma_0^\\eta = 2$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][2.0]['sigma_deta']:.2f}$)",
+        deta_g, 1e4 * (g2_05["by_sigma0"][8.0]["g2_deta_full"] - float(g2_05["by_sigma0"][8.0]["g2_deta_bg_flow"][-1])),
+        color="#9467bd", lw=1.9, ls="--",
+        label=f"3+1D Pratt + Bg $v_1..v_4$ ($\\sigma_0^\\eta=8$)",
     )
     axAb.plot(
-        deta_g, 1e4 * g2_05["g2_deta_kapusta_plus_decay"],
-        color="#2ca02c", lw=2.4, ls="-",
-        label=f"3+1D Kapusta--FDT ($\\delta\\Phi(\\tau_0)=0$, $\\sigma_{{\\Delta\\eta}}={g2_05['sigma_deta_kapusta']:.2f}$)",
+        deta_g, 1e4 * (s4_05["g2_deta_kapusta_full_no_preeq"] - B_mod_05),
+        color="#2ca02c", lw=2.3, ls="-",
+        label=f"3+1D Kapusta--FDT + Bg $v_1..v_4$ ($\\delta\\Phi_0=0$, $\\sigma_{{\\Delta\\eta}}={g2_05['sigma_deta_kapusta']:.2f}$)",
     )
     axAb.plot(
         deta_g, 1e4 * g2_0_5_noboost["by_sigma0"][4.0]["g2_deta_net"],
@@ -554,22 +604,21 @@ def main() -> None:
         label=r"No Radial Boost ($u_\perp = 0$, $\sigma_0^\eta = 4$)",
     )
     axAb.plot(
-        deta_g, 1e4 * g2_05["by_sigma0"][4.0]["g2_deta_preeq"],
-        color="#555555", lw=1.4, ls=":",
-        label=r"Pre-equilibrium Balancing ($\sigma_0^\eta = 4$)",
+        deta_g, 1e4 * (s4_05["g2_deta_bg_flow"] - B_mod_05),
+        color="#555555", lw=1.5, ls=":",
+        label=r"Odd Flow Bg + $V_{0\Delta}$ Slope ($\frac{4}{\pi}V_{1\Delta}-\frac{4}{3\pi}V_{3\Delta}$)",
     )
     axAb.axhline(0.0, color="black", lw=0.8, alpha=0.45)
     axAb.set_xlim(-1.62, 1.62)
-    axAb.set_ylim(-2.4, 10.2)
+    axAb.set_ylim(-2.4, 10.6)
     axAb.set_xlabel(r"Relative Pseudorapidity $\Delta\eta$")
     axAb.set_ylabel(r"Near-Side $10^4\,[G_2(\Delta\eta) - B]$ ($|\Delta\varphi| < \pi/2$)")
-    axAb.set_title("(b) 3+1D Pratt vs. Kapusta--FDT vs. ALICE 0--5%")
+    axAb.set_title("(b) 3+1D Pratt vs. Kapusta--FDT (+ Bg $v_n$) vs. ALICE 0--5%")
     axAb.grid(True, alpha=0.28)
-    axAb.legend(loc="upper right", fontsize=7.5, framealpha=0.93, ncol=1)
+    axAb.legend(loc="upper right", fontsize=7.2, framealpha=0.93, ncol=1)
 
-    # Panel (c): New 3+1D Azimuthal Projection G_2(Delta varphi) (|Delta eta| < 1.6) vs. ALICE 0-5% & 30-40%
+    # Panel (c): 3+1D Azimuthal Projection G_2(Delta varphi) (|Delta eta| < 1.6) with Background v_1..v_4 vs. ALICE
     axAc = figA.add_subplot(gsA[1, 0])
-    # Mean-subtracted azimuthal modulation Delta G_2(Delta varphi) removes global shift uncertainty delta B
     al_phi05 = ALICE_276TEV_G2_DATA["dphi_0_5"]
     al_g05 = ALICE_276TEV_G2_DATA["g2_dphi_0_5"] - np.mean(ALICE_276TEV_G2_DATA["g2_dphi_0_5"])
     al_phi30 = ALICE_276TEV_G2_DATA["dphi_30_40"]
@@ -586,31 +635,35 @@ def main() -> None:
         label=r"ALICE 30--40% ($0.2\times \Delta G_2^{\mathrm{CI}}(\Delta\varphi)$)",
     )
 
-    m_05_sav = g2_05["by_sigma0"][4.0]["g2_dphi_full"] - np.mean(g2_05["by_sigma0"][4.0]["g2_dphi_full"])
-    m_05_kap = g2_05["g2_dphi_kapusta_full"] - np.mean(g2_05["g2_dphi_kapusta_full"])
+    m_05_sav = s4_05["g2_dphi_full"] - np.mean(s4_05["g2_dphi_full"])
+    m_05_bg = s4_05["g2_dphi_bg_flow"] - np.mean(s4_05["g2_dphi_bg_flow"])
     m_30_sav = 0.20 * (g2_3040["by_sigma0"][4.0]["g2_dphi_full"] - np.mean(g2_3040["by_sigma0"][4.0]["g2_dphi_full"]))
+    m_30_bg = 0.20 * (g2_3040["by_sigma0"][4.0]["g2_dphi_bg_flow"] - np.mean(g2_3040["by_sigma0"][4.0]["g2_dphi_bg_flow"]))
     m_05_soft = g2_soft_by_cent["0-5%"]["by_sigma0"][4.0]["g2_dphi_full"]
     m_05_soft = m_05_soft - np.mean(m_05_soft)
 
-    axAc.plot(dphi_g, 1e3 * m_05_sav, color="#1f77b4", lw=2.5, label="3+1D Pratt + Flux Tubes (0--5%)")
-    axAc.plot(dphi_g, 1e3 * m_05_kap, color="#2ca02c", lw=2.0, ls="--", label="3+1D Kapusta--FDT + Flux Tubes (0--5%)")
-    axAc.plot(dphi_g, 1e3 * m_30_sav, color="#d62728", lw=2.4, ls="-.", label=r"3+1D Pratt + Flux Tubes ($0.2\times$ 30--40%)")
+    axAc.plot(dphi_g, 1e3 * m_05_sav, color="#1f77b4", lw=2.5, label=r"3+1D Pratt + Bg $v_1..v_4$ (0--5%)")
+    axAc.plot(dphi_g, 1e3 * m_05_bg, color="#1f77b4", lw=1.6, ls="--", alpha=0.85, label=r"Pure Bg Flow $v_1..v_4$ (0--5%)")
+    axAc.plot(dphi_g, 1e3 * m_30_sav, color="#d62728", lw=2.5, ls="-", label=r"3+1D Pratt + Bg $v_1..v_4$ ($0.2\times$ 30--40%)")
+    axAc.plot(dphi_g, 1e3 * m_30_bg, color="#ff7f0e", lw=1.8, ls="-.", label=r"Pure Bg Flow $v_1..v_4$ ($0.2\times$ 30--40%)")
     axAc.plot(dphi_g, 1e3 * m_05_soft, color="#9467bd", lw=2.0, ls=":", label=r"Softer $0.20 \leq p_T \leq 0.50$ GeV/$c$ (0--5%)")
 
     axAc.axhline(0.0, color="black", lw=0.8, alpha=0.45)
     axAc.set_xlim(-0.5 * np.pi, 1.5 * np.pi)
+    axAc.set_ylim(-6.4, 9.8)
     axAc.set_xticks([-0.5 * np.pi, 0.0, 0.5 * np.pi, np.pi, 1.5 * np.pi])
     axAc.set_xticklabels([r"$-\pi/2$", r"$0$", r"$\pi/2$", r"$\pi$", r"$3\pi/2$"])
     axAc.set_xlabel(r"Relative Azimuth $\Delta\varphi$ [rad]")
     axAc.set_ylabel(r"$10^3\,[G_2(\Delta\varphi) - \langle G_2\rangle]$ ($|\Delta\eta| < 1.6$)")
-    axAc.set_title(r"(c) 3+1D Azimuthal Projection $G_2(\Delta\varphi)$ vs. ALICE Data")
+    axAc.set_title(r"(c) Azimuthal $G_2(\Delta\varphi)$ & Background $v_1..v_4$ vs. ALICE")
     axAc.grid(True, alpha=0.28)
-    axAc.legend(loc="upper right", fontsize=7.6, framealpha=0.92)
+    axAc.legend(loc="upper right", fontsize=7.2, framealpha=0.92)
 
-    # Panel (d): Centrality Evolution of Widths sigma_{Delta eta} & sigma_{Delta varphi} vs. ALICE Data
+    # Panel (d): Centrality Evolution of 2D Flow-Subtracted vs. 1D Unsubtracted Widths vs. ALICE Data
     axAd = figA.add_subplot(gsA[1, 1])
     np_mod = [g2_by_cent[c]["N_part"] for c, _, _, _ in lhc_centralities]
     sig_eta_sav = [g2_by_cent[c]["by_sigma0"][4.0]["sigma_deta"] for c, _, _, _ in lhc_centralities]
+    sig_eta_1d_bg = [g2_by_cent[c]["by_sigma0"][4.0]["sigma_deta_1d_with_bg"] for c, _, _, _ in lhc_centralities]
     sig_eta_kap = [g2_by_cent[c]["sigma_deta_kapusta"] for c, _, _, _ in lhc_centralities]
     sig_phi_sav = [g2_by_cent[c]["by_sigma0"][4.0]["sigma_dphi"] for c, _, _, _ in lhc_centralities]
     sig_eta_soft = [g2_soft_by_cent[c]["by_sigma0"][4.0]["sigma_deta"] for c, _, _, _ in lhc_centralities]
@@ -618,31 +671,39 @@ def main() -> None:
 
     axAd.errorbar(
         ALICE_276TEV_G2_DATA["n_part"],
+        ALICE_276TEV_G2_DATA["sigma_deta_1d"],
+        yerr=ALICE_276TEV_G2_DATA["sigma_deta_1d_err"],
+        fmt="o", mfc="none", mec="#17becf", ecolor="#17becf", ms=5.0, capsize=2.2,
+        label=r"ALICE $\sigma_{\Delta\eta}^{\mathrm{1D}}$ (unsub. bg $v_n$)",
+    )
+    axAd.errorbar(
+        ALICE_276TEV_G2_DATA["n_part"],
         ALICE_276TEV_G2_DATA["sigma_deta_2d"],
         yerr=[ALICE_276TEV_G2_DATA["sigma_deta_2d_err_minus"], ALICE_276TEV_G2_DATA["sigma_deta_2d_err_plus"]],
         fmt="o", color="#1f77b4", ms=5.0, capsize=2.5,
-        label=r"ALICE $\sigma_{\Delta\eta}$ ($G_2^{\mathrm{CI}}$ 2D fit)",
+        label=r"ALICE $\sigma_{\Delta\eta}^{\mathrm{2D}}$ ($v_1..v_6$ fit)",
     )
     axAd.errorbar(
         ALICE_276TEV_G2_DATA["n_part"],
         ALICE_276TEV_G2_DATA["sigma_dphi"],
         yerr=ALICE_276TEV_G2_DATA["sigma_dphi_err"],
         fmt="s", color="#d62728", ms=4.8, capsize=2.5,
-        label=r"ALICE $\sigma_{\Delta\varphi}$ [rad] ($G_2^{\mathrm{CI}}$)",
+        label=r"ALICE $\sigma_{\Delta\varphi}^{\mathrm{2D}}$ [rad]",
     )
-    axAd.plot(np_mod, sig_eta_sav, "o-", color="#1f77b4", lw=2.5, ms=4.5, label=r"3+1D Pratt $\sigma_{\Delta\eta}$ ($0.2$--$2.0$ GeV/$c$)")
-    axAd.plot(np_mod, sig_eta_soft, "^--", color="#9467bd", lw=2.0, ms=4.5, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\eta}$")
-    axAd.plot(np_mod, sig_phi_sav, "s-", color="#d62728", lw=2.5, ms=4.5, label=r"3+1D Radial-Focused $\sigma_{\Delta\varphi}$ [rad]")
-    axAd.plot(np_mod, sig_phi_soft, "v:", color="#ff7f0e", lw=2.0, ms=4.5, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\varphi}$ [rad]")
-    axAd.plot(np_mod, sig_eta_kap, "d-.", color="#2ca02c", lw=2.0, ms=4.5, label=r"3+1D Kapusta--FDT $\sigma_{\Delta\eta}$ ($\delta\Phi_0=0$)")
+    axAd.plot(np_mod, sig_eta_1d_bg, "o--", color="#17becf", lw=2.0, ms=4.2, label=r"3+1D Pratt + Bg $v_n$ ($\sigma_{\Delta\eta}^{\mathrm{1D}}$)")
+    axAd.plot(np_mod, sig_eta_sav, "o-", color="#1f77b4", lw=2.5, ms=4.5, label=r"3+1D Pratt Flow-Sub ($\sigma_{\Delta\eta}^{\mathrm{2D}}$)")
+    axAd.plot(np_mod, sig_eta_soft, "^--", color="#9467bd", lw=1.9, ms=4.3, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\eta}$")
+    axAd.plot(np_mod, sig_phi_sav, "s-", color="#d62728", lw=2.5, ms=4.5, label=r"3+1D Radial-Focused $\sigma_{\Delta\varphi}$")
+    axAd.plot(np_mod, sig_phi_soft, "v:", color="#ff7f0e", lw=1.9, ms=4.3, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\varphi}$")
+    axAd.plot(np_mod, sig_eta_kap, "d-.", color="#2ca02c", lw=2.0, ms=4.3, label=r"3+1D Kapusta--FDT $\sigma_{\Delta\eta}$")
 
     axAd.set_xlim(0.0, 405.0)
-    axAd.set_ylim(0.28, 1.09)
+    axAd.set_ylim(0.28, 1.14)
     axAd.set_xlabel(r"Participating Nucleons $\langle N_{\mathrm{part}}\rangle$")
     axAd.set_ylabel(r"Near-Side Widths $\sigma_{\Delta\eta}$ & $\sigma_{\Delta\varphi}$ [rad]")
-    axAd.set_title("(d) Viscous Broadening & Radial-Flow Narrowing vs. ALICE")
+    axAd.set_title("(d) Viscous Broadening & Flow-Subtracted vs. 1D Widths")
     axAd.grid(True, alpha=0.28)
-    axAd.legend(loc="upper left", fontsize=7.3, framealpha=0.93, ncol=2)
+    axAd.legend(loc="upper left", fontsize=6.9, framealpha=0.93, ncol=2)
 
     for out_p in [
         docs_dir / "lhc_g2_savchuk_kapusta_continuation.png",
@@ -666,49 +727,50 @@ def main() -> None:
     ax1a = fig1.add_subplot(gs1[0, 0], projection="3d")
     PHI_M, ETA_M = np.meshgrid(dphi_r, deta_sub)
     surf1 = ax1a.plot_surface(
-        ETA_M, PHI_M, 1e3 * ridge_soft["C_fluc_2d"][eta_m, :],
+        ETA_M, PHI_M, 1e3 * ridge_soft["C_total_2d"][eta_m, :],
         cmap=cm.coolwarm, linewidth=0.2, antialiased=True, alpha=0.95,
         rcount=len(deta_sub), ccount=len(dphi_r),
     )
     ax1a.view_init(elev=27, azim=-56)
     ax1a.set_xlabel(r"$\Delta\eta$", labelpad=7)
     ax1a.set_ylabel(r"$\Delta\varphi$ [rad]", labelpad=7)
-    ax1a.set_zlabel(r"$10^3\,C_{\mathrm{fluc}}$", labelpad=5)
+    ax1a.set_zlabel(r"$10^3\,C_{\mathrm{tot}}$", labelpad=5)
     ax1a.set_yticks([-0.5 * np.pi, 0.0, 0.5 * np.pi, np.pi, 1.5 * np.pi])
     ax1a.set_yticklabels([r"$-\pi/2$", r"$0$", r"$\pi/2$", r"$\pi$", r"$3\pi/2$"])
     ax1a.set_title(
-        "(a) 2D Soft-Particle Ridge ($0.20 \\leq p_T \\leq 0.50$ GeV/$c$)\n"
+        "(a) 2D Soft-Particle Ridge + Bg $v_n$ ($0.20 \\leq p_T \\leq 0.50$ GeV/$c$)\n"
         "Pb+Pb 2.76 TeV (20--30%), HotQCD Crossover EoS",
         pad=10,
     )
     cb1a = fig1.colorbar(surf1, ax=ax1a, shrink=0.58, pad=0.15)
-    cb1a.set_label(r"$10^3\,C_{\mathrm{fluc}}(\Delta\eta,\Delta\varphi)$")
+    cb1a.set_label(r"$10^3\,C_{\mathrm{tot}}(\Delta\eta,\Delta\varphi)$")
 
     ax1b = fig1.add_subplot(gs1[0, 1])
     lr_mask = (np.abs(deta_r) >= 1.49) & (np.abs(deta_r) <= 3.01)
-    soft_lr_tot = 1e3 * np.mean(ridge_soft["C_fluc_2d"][lr_mask, :], axis=0)
-    soft_lr_init = 1e3 * np.mean(ridge_soft["C_init_2d"][lr_mask, :], axis=0)
+    soft_lr_full = 1e3 * np.mean(ridge_soft["C_total_2d"][lr_mask, :], axis=0)
+    soft_lr_fluc = 1e3 * np.mean(ridge_soft["C_fluc_2d"][lr_mask, :], axis=0)
     soft_lr_hyd = 1e3 * np.mean(ridge_soft["C_hydro_2d"][lr_mask, :], axis=0)
-    hard_lr_tot = 1e3 * np.mean(ridge_hard["C_fluc_2d"][lr_mask, :], axis=0)
+    hard_lr_full = 1e3 * np.mean(ridge_hard["C_total_2d"][lr_mask, :], axis=0)
+    hard_lr_fluc = 1e3 * np.mean(ridge_hard["C_fluc_2d"][lr_mask, :], axis=0)
 
-    fwhm_soft = _azimuthal_fwhm_rad(dphi_r, soft_lr_tot)
-    fwhm_hard = _azimuthal_fwhm_rad(dphi_r, hard_lr_tot)
+    fwhm_soft = _azimuthal_fwhm_rad(dphi_r, soft_lr_fluc)
+    fwhm_hard = _azimuthal_fwhm_rad(dphi_r, hard_lr_fluc)
 
     ax1b.plot(
-        dphi_r, soft_lr_tot - np.min(soft_lr_tot), color="#1f77b4", lw=2.5,
-        label=f"Softer ($0.20 \\leq p_T \\leq 0.50$ GeV/$c$), FWHM = {fwhm_soft:.2f} rad",
+        dphi_r, soft_lr_full - np.min(soft_lr_full), color="#1f77b4", lw=2.5,
+        label=f"Softer Total (Bg $v_n$ + Fluc, $0.2$--$0.5$ GeV/$c$)",
     )
     ax1b.plot(
-        dphi_r, soft_lr_init - np.min(soft_lr_tot), color="#1f77b4", lw=1.7, ls="--",
-        label="Softer: Initial Glasma Flux Tubes",
+        dphi_r, soft_lr_fluc - np.min(soft_lr_fluc), color="#17becf", lw=1.9, ls="--",
+        label=f"Softer Fluc-Only ($v_1..v_4$, FWHM = {fwhm_soft:.2f} rad)",
+    )
+    ax1b.plot(
+        dphi_r, 0.25 * (hard_lr_full - np.min(hard_lr_full)), color="#d62728", lw=2.3, ls="-.",
+        label=f"Harder Total ($0.25\\times$, $0.5$--$2.0$ GeV/$c$, FWHM = {fwhm_hard:.2f})",
     )
     ax1b.plot(
         dphi_r, 10.0 * (soft_lr_hyd - np.min(soft_lr_hyd)), color="#2ca02c", lw=1.7, ls=":",
         label=r"Softer: $10\times$ Kapusta--FDT Thermal ($|\Delta\eta| \geq 1.5$)",
-    )
-    ax1b.plot(
-        dphi_r, hard_lr_tot - np.min(hard_lr_tot), color="#d62728", lw=2.4, ls="-.",
-        label=f"Harder ($0.50 \\leq p_T \\leq 2.0$ GeV/$c$), FWHM = {fwhm_hard:.2f} rad",
     )
     ax1b.axvline(0.0, color="gray", lw=0.9, ls=":")
     ax1b.set_xlim(-0.5 * np.pi, 1.5 * np.pi)
@@ -716,77 +778,98 @@ def main() -> None:
     ax1b.set_xticklabels([r"$-\pi/2$", r"$0$", r"$\pi/2$", r"$\pi$", r"$3\pi/2$"])
     ax1b.set_xlabel(r"Relative Azimuth $\Delta\varphi$ [rad]")
     ax1b.set_ylabel(r"$10^3\,\Delta C_{\mathrm{ZYAM}}(1.5 \leq |\Delta\eta| \leq 3.0)$")
-    ax1b.set_title("(b) Long-Range Azimuthal Ridge Collimation: Softer vs. Harder")
+    ax1b.set_title("(b) Long-Range Ridge + Bg $v_n$ Collimation: Softer vs. Harder")
     ax1b.grid(True, alpha=0.28)
-    ax1b.legend(loc="upper right", framealpha=0.92)
+    ax1b.legend(loc="upper right", fontsize=7.5, framealpha=0.92)
 
     ax1c = fig1.add_subplot(gs1[1, 0])
     idx_phi0 = int(np.argmin(np.abs(dphi_r - 0.0)))
     ax1c.plot(
-        deta_sub, 1e3 * ridge_soft["C_fluc_2d"][eta_m, idx_phi0], color="#1f77b4", lw=2.6, marker="o", ms=4.3,
-        label=r"Softer Total Ridge ($0.20 \leq p_T \leq 0.50$ GeV/$c$)",
+        deta_sub, 1e3 * ridge_soft["C_total_2d"][eta_m, idx_phi0], color="#1f77b4", lw=2.6, marker="o", ms=4.2,
+        label=r"Softer Total Ridge + Bg $v_n$ ($0.20 \leq p_T \leq 0.50$ GeV/$c$)",
     )
     ax1c.plot(
-        deta_sub, 1e3 * ridge_soft["C_init_2d"][eta_m, idx_phi0], color="#ff7f0e", lw=2.0, ls="--",
-        label="Softer: Initial Longitudinal Flux Tubes",
+        deta_sub, 1e3 * ridge_soft["C_fluc_2d"][eta_m, idx_phi0], color="#ff7f0e", lw=2.0, ls="--",
+        label="Softer: Fluctuation Ridge (Bg $v_{2,4}$ subtracted)",
     )
     ax1c.plot(
         deta_sub, 1e3 * ridge_soft["C_hydro_2d"][eta_m, idx_phi0], color="#2ca02c", lw=2.0, ls="-.",
         label="Softer: In-Medium Kapusta--FDT Thermal Peak",
     )
     ax1c.plot(
-        deta_sub, 1e3 * ridge_soft_conf["C_fluc_2d"][eta_m, idx_phi0], color="#9467bd", lw=1.9, ls=":",
+        deta_sub, 1e3 * ridge_soft_conf["C_total_2d"][eta_m, idx_phi0], color="#9467bd", lw=1.9, ls=":",
         label=r"Softer Total Ridge (Conformal $c_s^2 = 1/3$ EoS)",
     )
     ax1c.plot(
-        deta_sub, 1e3 * ridge_hard["C_fluc_2d"][eta_m, idx_phi0], color="#d62728", lw=2.0, marker="s", ms=4.0, alpha=0.88,
-        label=r"Harder Total Ridge ($0.50 \leq p_T \leq 2.0$ GeV/$c$)",
+        deta_sub, 0.25 * 1e3 * ridge_hard["C_total_2d"][eta_m, idx_phi0], color="#d62728", lw=2.0, marker="s", ms=3.8, alpha=0.88,
+        label=r"Harder Total Ridge ($0.25\times$, $0.50 \leq p_T \leq 2.0$ GeV/$c$)",
     )
     ax1c.set_xlabel(r"Relative Pseudorapidity $\Delta\eta$")
-    ax1c.set_ylabel(r"Near-Side $10^3\,C_{\mathrm{fluc}}(\Delta\eta, \Delta\varphi = 0)$")
-    ax1c.set_title(r"(c) Near-Side ($\Delta\varphi = 0$) Soft Ridge Anatomy & EoS Effect")
+    ax1c.set_ylabel(r"Near-Side $10^3\,C(\Delta\eta, \Delta\varphi = 0)$")
+    ax1c.set_title(r"(c) Near-Side ($\Delta\varphi = 0$) Soft Ridge Anatomy & Bg $v_n$")
     ax1c.grid(True, alpha=0.28)
-    ax1c.legend(loc="upper right", framealpha=0.92)
+    ax1c.legend(loc="upper right", fontsize=7.4, framealpha=0.92)
 
-    # Panel (d): Direct Comparison Against ALICE 2.76 TeV 0-10% Soft-to-Hard Harmonics V_{2,3,4 Delta}(p_T)
+    # Panel (d): Direct Comparison Against ALICE 2.76 TeV 0-10% Harmonics V_{1,2,3,4 Delta}(p_T)
     ax1d = fig1.add_subplot(gs1[1, 1])
     pt_al = ALICE_276TEV_SOFT_HARMONICS_DATA["pt_center_gev"]
+    v1_al = ALICE_276TEV_SOFT_HARMONICS_DATA["V1_delta"]
+    v1_al_err = ALICE_276TEV_SOFT_HARMONICS_DATA["V1_delta_err"]
+    pos_m = v1_al >= 0.0
+    neg_m = ~pos_m
+    ax1d.errorbar(
+        pt_al[pos_m], 1e4 * np.abs(v1_al[pos_m]), yerr=1e4 * v1_al_err[pos_m],
+        fmt="D", color="#9467bd", ms=5.0, capsize=2.3, label=r"ALICE 0--10% $|V_{1\Delta}|$ (open: $V_{1\Delta}<0$)",
+    )
+    if np.any(neg_m):
+        ax1d.errorbar(
+            pt_al[neg_m], 1e4 * np.abs(v1_al[neg_m]), yerr=1e4 * v1_al_err[neg_m],
+            fmt="D", mfc="white", mec="#9467bd", ecolor="#9467bd", mew=1.6, ms=5.4, capsize=2.3,
+        )
     ax1d.errorbar(
         pt_al, 1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V2_delta"],
         yerr=1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V2_delta_err"],
-        fmt="o", color="#1f77b4", ms=5.5, capsize=2.5, label=r"ALICE 0--10% $V_{2\Delta}$ ($|\Delta\eta| > 0.8$)",
+        fmt="o", color="#1f77b4", ms=5.3, capsize=2.5, label=r"ALICE 0--10% $V_{2\Delta}$ ($|\Delta\eta| > 0.8$)",
     )
     ax1d.errorbar(
         pt_al, 1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V3_delta"],
         yerr=1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V3_delta_err"],
-        fmt="^", color="#2ca02c", ms=5.5, capsize=2.5, label=r"ALICE 0--10% $V_{3\Delta}$ (100% fluctuation)",
+        fmt="^", color="#2ca02c", ms=5.3, capsize=2.5, label=r"ALICE 0--10% $V_{3\Delta}$ (100% fluc.)",
     )
     ax1d.errorbar(
         pt_al, 1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V4_delta"],
         yerr=1e4 * ALICE_276TEV_SOFT_HARMONICS_DATA["V4_delta_err"],
-        fmt="s", color="#d62728", ms=5.0, capsize=2.5, label=r"ALICE 0--10% $V_{4\Delta}$ ($|\Delta\eta| > 0.8$)",
+        fmt="s", color="#d62728", ms=4.8, capsize=2.5, label=r"ALICE 0--10% $V_{4\Delta}$ ($|\Delta\eta| > 0.8$)",
     )
+    v1_mod = np.array(alice_vn_010["V1_delta"])
+    pt_mod = np.array(alice_vn_010["pt_center_gev"])
     ax1d.plot(
-        alice_vn_010["pt_center_gev"], 1e4 * np.array(alice_vn_010["V2_delta"]),
+        pt_mod, 1e4 * np.maximum(np.abs(v1_mod), 1e-6),
+        ":", color="#9467bd", lw=2.3, label=r"3+1D $|V_{1\Delta}(p_T)|$ (dipole $v_1^2 - P_\perp$ recoil)",
+    )
+    if np.any(v1_mod < 0.0):
+        ax1d.plot(pt_mod[v1_mod < 0.0], 1e4 * np.abs(v1_mod[v1_mod < 0.0]), "D", mfc="white", mec="#9467bd", mew=1.5, ms=4.8)
+    ax1d.plot(
+        pt_mod, 1e4 * np.array(alice_vn_010["V2_delta"]),
         "-", color="#1f77b4", lw=2.4, label=r"3+1D Spectral-Adjoint $V_{2\Delta}(p_T)$",
     )
     ax1d.plot(
-        alice_vn_010["pt_center_gev"], 1e4 * np.array(alice_vn_010["V3_delta"]),
+        pt_mod, 1e4 * np.array(alice_vn_010["V3_delta"]),
         "--", color="#2ca02c", lw=2.4, label=r"3+1D Spectral-Adjoint $V_{3\Delta}(p_T)$",
     )
     ax1d.plot(
-        alice_vn_010["pt_center_gev"], 1e4 * np.array(alice_vn_010["V4_delta"]),
+        pt_mod, 1e4 * np.array(alice_vn_010["V4_delta"]),
         "-.", color="#d62728", lw=2.2, label=r"3+1D Spectral-Adjoint $V_{4\Delta}(p_T)$",
     )
-    ax1d.axvspan(0.20, 0.50, color="#1f77b4", alpha=0.10, label="Soft-Particle Sector ($p_T \\leq 0.50$ GeV/$c$)")
+    ax1d.axvspan(0.20, 0.50, color="#1f77b4", alpha=0.10, label="Soft Sector ($p_T \\leq 0.50$ GeV/$c$)")
     ax1d.set_yscale("log")
     ax1d.set_xlim(0.20, 1.90)
-    ax1d.set_ylim(0.08, 130.0)
+    ax1d.set_ylim(0.06, 150.0)
     ax1d.set_xlabel(r"Pair Transverse Momentum $p_T^{\mathrm{trig}} = p_T^{\mathrm{assoc}}$ [GeV/$c$]")
-    ax1d.set_ylabel(r"Long-Range Harmonic $10^4\,V_{n\Delta}(p_T)$")
-    ax1d.set_title("(d) Ridge Harmonics $V_{n\\Delta}(p_T)$ vs. ALICE 2.76 TeV Data")
+    ax1d.set_ylabel(r"Long-Range Harmonics $10^4\,|V_{n\Delta}(p_T)|$ ($n=1..4$)")
+    ax1d.set_title("(d) Harmonics $V_{1..4\\Delta}(p_T)$ & $P_\\perp$ Recoil vs. ALICE Data")
     ax1d.grid(True, which="both", alpha=0.25)
-    ax1d.legend(loc="lower right", fontsize=7.6, framealpha=0.92, ncol=1)
+    ax1d.legend(loc="lower right", fontsize=6.9, framealpha=0.92, ncol=1)
 
     for out_p in [
         docs_dir / "soft_ridge_deta_dphi.png",
@@ -1016,6 +1099,7 @@ def main() -> None:
             "sigma_deta_savchuk_by_sigma0": {
                 str(k): g2_05["by_sigma0"][k]["sigma_deta"] for k in (2.0, 4.0, 8.0)
             },
+            "sigma_deta_1d_with_bg_sigma4": g2_05["by_sigma0"][4.0]["sigma_deta_1d_with_bg"],
             "sigma_deta_kapusta_fdt": g2_05["sigma_deta_kapusta"],
             "sigma_dphi_inclusive_rad": g2_05["by_sigma0"][4.0]["sigma_dphi"],
             "sigma_dphi_soft_rad": g2_soft_by_cent["0-5%"]["by_sigma0"][4.0]["sigma_dphi"],
@@ -1023,12 +1107,15 @@ def main() -> None:
             "g2_peak_savchuk_sigma4": float(np.max(g2_05["by_sigma0"][4.0]["g2_deta_net"])),
             "g2_peak_kapusta_fdt": float(np.max(g2_05["g2_deta_kapusta_plus_decay"])),
             "g2_peak_noboost_sigma4": float(np.max(g2_0_5_noboost["by_sigma0"][4.0]["g2_deta_net"])),
+            "harmonics_a1_a4_0_5": [float(x) for x in g2_05["by_sigma0"][4.0]["harmonics_full_a1_a4"]],
+            "harmonics_a1_a4_30_40": [float(x) for x in g2_3040["by_sigma0"][4.0]["harmonics_full_a1_a4"]],
         },
         "lhc_g2_widths_centrality": [
             {
                 "centrality": c,
                 "N_part": g2_by_cent[c]["N_part"],
                 "sigma_deta_savchuk": g2_by_cent[c]["by_sigma0"][4.0]["sigma_deta"],
+                "sigma_deta_1d_with_bg": g2_by_cent[c]["by_sigma0"][4.0]["sigma_deta_1d_with_bg"],
                 "sigma_deta_kapusta": g2_by_cent[c]["sigma_deta_kapusta"],
                 "sigma_dphi_rad": g2_by_cent[c]["by_sigma0"][4.0]["sigma_dphi"],
                 "sigma_deta_soft": g2_soft_by_cent[c]["by_sigma0"][4.0]["sigma_deta"],

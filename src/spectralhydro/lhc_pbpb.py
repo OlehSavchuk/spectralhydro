@@ -1391,6 +1391,9 @@ def compute_3d_savchuk_g2_correlator(
 
     eta_s_1d = np.linspace(-0.5 * leta, 0.5 * leta, neta, endpoint=False)
     d_eta_s = eta_s_1d[:, None] - eta_s_1d[None, :]
+    dN_ref_tm = float(target_alice_dN_deta) if (target_alice_dN_deta is not None and target_alice_dN_deta > 0) else max(dN_total_mid, 1.0)
+    # Ratio <p_T^2>/<p_T>^2 in [p_{T,min}, p_{T,max}] for global P_perp hadronization recoil (Luzum & Ollitrault PRL 106, 102301)
+    pt2_over_pt_sq = 1.28
 
     by_sigma0 = {}
     for sig0_eta in sigma0_eta_list:
@@ -1400,24 +1403,46 @@ def compute_3d_savchuk_g2_correlator(
         H_perp_fl = H_perp.reshape(k_tot, -1)
         cov_bal = -mult_scale * 0.5 * (H_perp_fl @ H_eta_sm.T + H_eta_sm @ H_perp_fl.T)
 
+        # Global event transverse-momentum conservation n=1 dipole recoil over balancing tube N_TM = (3/2)*(dN_ch/deta)*sig0_eta
+        N_tm_bal = max(1.5 * dN_ref_tm * float(sig0_eta), 10.0)
+        tm_recoil_2d = (
+            -(pt2_over_pt_sq / N_tm_bal)
+            * np.exp(-0.25 * (deta_grid[:, None] / float(sig0_eta)) ** 2)
+            * np.cos(dphi_grid)[None, :]
+        )
+        tm_recoil_ns = np.mean(tm_recoil_2d[:, ns_mask], axis=1)
+        tm_recoil_dphi = np.mean(tm_recoil_2d, axis=0)
+
         rec_bal = _reconstruct_g2_surface_from_cov(cov_bal, etap_np, dphi_grid, m_max)
         nearside_peak_2d = rec_hydro["surface_2d"] + rec_bal["surface_2d"] + decay_2d
-        full_2d = nearside_peak_2d + rec_flux["surface_2d"]
+        bg_flow_2d = rec_flux["surface_2d"] + tm_recoil_2d
+        full_2d = nearside_peak_2d + bg_flow_2d
 
         g2_preeq_ns = rec_bal["g2_deta_nearside"]
         g2_hydro_plus_preeq_ns = rec_hydro["g2_deta_nearside"] + g2_preeq_ns
         g2_net_ns = g2_hydro_plus_preeq_ns + decay_deta_ns
-        g2_full_ns = g2_net_ns + rec_flux["g2_deta_nearside"]
+        g2_bg_ns = rec_flux["g2_deta_nearside"] + tm_recoil_ns
+        g2_full_ns = g2_net_ns + g2_bg_ns
 
         g2_peak_dphi = rec_hydro["g2_dphi"] + rec_bal["g2_dphi"] + decay_dphi
-        g2_full_dphi = g2_peak_dphi + rec_flux["g2_dphi"]
+        g2_bg_dphi = rec_flux["g2_dphi"] + tm_recoil_dphi
+        g2_full_dphi = g2_peak_dphi + g2_bg_dphi
+
+        # Azimuthal Fourier harmonics a_m = 2 <G_2(Delta varphi) cos(m Delta varphi)> (m = 1..m_max)
+        phi_no_end = dphi_grid[:-1]
+        full_no_end = g2_full_dphi[:-1]
+        bg_no_end = g2_bg_dphi[:-1]
+        harm_full_a = np.array([2.0 * np.mean(full_no_end * np.cos(m * phi_no_end)) for m in range(1, m_max + 1)])
+        harm_bg_a = np.array([2.0 * np.mean(bg_no_end * np.cos(m * phi_no_end)) for m in range(1, m_max + 1)])
 
         # Extract ALICE Eq. (4) longitudinal & azimuthal near-side peak standard deviations
-        # (fitting Gaussian + long-range pedestal B on |Delta eta| >= 0.15, and subtracting the
-        # long-range |Delta eta| = max azimuthal harmonic background for sigma_{Delta varphi}):
+        # (2D flow-subtracted width sigma_{Delta eta} vs. 1D near-side width including v_1, v_3 + V_0 background):
         eta_fit_mask = np.abs(deta_grid) >= 0.15
         sig_deta = _fit_nearside_gaussian_width(
             deta_grid[eta_fit_mask], g2_net_ns[eta_fit_mask], fit_pedestal=True
+        )
+        sig_deta_1d_bg = _fit_nearside_gaussian_width(
+            deta_grid[eta_fit_mask], g2_full_ns[eta_fit_mask], fit_pedestal=True
         )
         s2d_sub = nearside_peak_2d - 0.5 * (nearside_peak_2d[0:1, :] + nearside_peak_2d[-1:, :])
         phi_fit_mask = np.abs(dphi_grid) <= 1.22
@@ -1431,6 +1456,7 @@ def compute_3d_savchuk_g2_correlator(
             sig_dphi = _fit_nearside_gaussian_width(phi_sub, s_phi_1d, fit_pedestal=True)
 
         g2_kapusta_net_ns = rec_kapusta_pure["g2_deta_nearside"] + g2_preeq_ns + decay_deta_ns
+        g2_kapusta_full_ns = rec_kapusta_pure["g2_deta_nearside"] + decay_deta_ns + g2_bg_ns
         sig_deta_kap = _fit_nearside_gaussian_width(
             deta_grid[eta_fit_mask], g2_kapusta_net_ns[eta_fit_mask], fit_pedestal=True
         )
@@ -1441,17 +1467,24 @@ def compute_3d_savchuk_g2_correlator(
             "g2_deta_hydro": rec_hydro["g2_deta_nearside"],
             "g2_deta_hydro_plus_preeq": g2_hydro_plus_preeq_ns,
             "g2_deta_net": g2_net_ns,
+            "g2_deta_bg_flow": g2_bg_ns,
             "g2_deta_full": g2_full_ns,
             "g2_deta_kapusta_net": g2_kapusta_net_ns,
-            "g2_dphi_kapusta_full": rec_kapusta_pure["g2_dphi"] + rec_bal["g2_dphi"] + decay_dphi + rec_flux["g2_dphi"],
+            "g2_deta_kapusta_full_no_preeq": g2_kapusta_full_ns,
+            "g2_dphi_kapusta_full": rec_kapusta_pure["g2_dphi"] + rec_bal["g2_dphi"] + decay_dphi + g2_bg_dphi,
             "sigma_deta_kapusta": sig_deta_kap,
             "g2_dphi_peak": g2_peak_dphi,
+            "g2_dphi_bg_flow": g2_bg_dphi,
             "g2_dphi_full": g2_full_dphi,
+            "harmonics_full_a1_a4": harm_full_a,
+            "harmonics_bg_a1_a4": harm_bg_a,
             "surface_peak_2d": nearside_peak_2d,
+            "surface_bg_flow_2d": bg_flow_2d,
             "surface_full_2d": full_2d,
             "sigma_deta": sig_deta,
+            "sigma_deta_1d_with_bg": sig_deta_1d_bg,
             "sigma_dphi": sig_dphi,
-            "pedestal_B": float(np.mean(rec_flux["g2_deta_nearside"])),
+            "pedestal_B": float(g2_bg_ns[-1]),
         }
 
     return {
@@ -1553,8 +1586,8 @@ def compute_alice_pt_centrality_point(
     eos: TransportEOS,
     b_fm: float,
     tau_f: float,
-    grid_shape: tuple[int, int, int] = (28, 28, 16),
-    box_lengths: tuple[float, float, float] = (38.0, 38.0, 12.8),
+    grid_shape: tuple[int, int, int] = (32, 32, 16),
+    box_lengths: tuple[float, float, float] = (42.0, 42.0, 12.8),
     tau0: float = 0.8,
     n_tau_steps: int | None = None,
     kappa_eps: float = 60.0,
