@@ -1,12 +1,10 @@
 MAIN = main
-FIGS = figures/bjorken_pt_rapidity_correlator.png \
-       figures/inhomogeneous_3d_fireball_pt_covariance.png \
-       figures/speedup_and_conservation.pdf \
-       figures/star_200gev_pt_comparison.pdf \
-       figures/eos_and_hydro_responses.pdf \
-       figures/lhc_g2_savchuk_kapusta_continuation.pdf \
-       figures/soft_ridge_deta_dphi.pdf \
-       figures/appendix_kapusta_vs_pratt.pdf
+FIGS = figures/prl_sources_eos.pdf \
+       figures/prl_g2_deta_3panel.pdf \
+       figures/prl_g2_dphi_and_widths.pdf \
+       figures/prl_pt_and_harmonics.pdf \
+       figures/appendix_kapusta_vs_pratt.pdf \
+       figures/appendix_algorithm_verification.pdf
 
 all: $(MAIN).pdf
 

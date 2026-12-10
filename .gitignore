@@ -19,8 +19,9 @@ build/
 .coverage
 htmlcov/
 
-# Editor / OS
+# Editor / OS / local caches
 .DS_Store
 .idea/
 .vscode/
 *.swp
+*.npz

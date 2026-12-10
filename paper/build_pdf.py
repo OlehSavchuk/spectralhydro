@@ -51,6 +51,11 @@ def clean_math_expr(expr: str) -> str:
     m = m.replace(r"\left(", "(").replace(r"\right)", ")")
     m = m.replace(r"\left[", "[").replace(r"\right]", "]")
     m = m.replace(r"\left\{", r"\{").replace(r"\right\}", r"\}")
+    while r"\mean{" in m:
+        idx_m = m.find(r"\mean{")
+        inner, end_m = _extract_braced(m, idx_m + len(r"\mean"))
+        m = m[:idx_m] + r"\langle " + inner + r" \rangle" + m[end_m:]
+    m = m.replace(r"\Bigg[", "[").replace(r"\Bigg]", "]")
     m = m.replace(r"\Big[", "[").replace(r"\Big]", "]")
     m = m.replace(r"\dots", r"\cdots")
     m = m.replace("&", " ")
@@ -265,6 +270,12 @@ def build_pdf() -> Path:
     mt_idx = tex.find(r"\maketitle")
     body_start = (mt_idx + len(r"\maketitle")) if mt_idx >= 0 else tex.find(r"\section{")
     body = tex[body_start : tex.find(r"\bibliographystyle")]
+    # Convert Oleh Savchuk's PRL \paragraph{\bf Heading.} into run-in bold-italic PRL paragraph heading
+    body = re.sub(
+        r"\\paragraph\{\s*(?:\\bf\s+)?([^{}]*)\}\s*",
+        r"\\textbf{\\emph{\1}} ",
+        body,
+    )
     appendix_pos = body.find(r"\appendix")
 
     # Pass 1: Collect citation order, section/appendix labels, figure labels, table labels, and equation labels
@@ -440,7 +451,9 @@ def build_pdf() -> Path:
     def _convert_figure(m: re.Match) -> str:
         nonlocal fig_idx
         fig_idx += 1
-        content = m.group(1)
+        env_kind = m.group(1)
+        content = m.group(2)
+        fig_cls = "fig-wide" if env_kind == "figure*" else "fig-col"
         img_rel = re.search(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}", content).group(1).strip()
         # Prefer 220-DPI PNG sibling for crisp Chromium print-to-pdf embedding
         img_path = paper_dir / img_rel
@@ -451,13 +464,13 @@ def build_pdf() -> Path:
         cap_raw = _extract_braced(content, cap_idx + len(r"\caption"))[0].strip() if cap_idx >= 0 else ""
         cap_html = render_inline_text(cap_raw, math_size=8.6)
         return stash_block(
-            f'<figure class="fig-wide">'
+            f'<figure class="{fig_cls}">'
             f'<img src="file://{img_path}" alt="Figure {fig_idx}"/>'
             f'<figcaption><b>FIG. {fig_idx}.</b> {cap_html}</figcaption>'
             f"</figure>"
         )
 
-    body = re.sub(r"\\begin\{figure\*?\}(?:\[[^\]]*\])?(.*?)\\end\{figure\*?\}", _convert_figure, body, flags=re.S)
+    body = re.sub(r"\\begin\{(figure\*?)\}(?:\[[^\]]*\])?(.*?)\\end\{\1\}", _convert_figure, body, flags=re.S)
 
     tab_idx = 0
 
@@ -783,6 +796,27 @@ def build_pdf() -> Path:
   .pmat-table td {{
     padding: 1.5pt 4pt;
     text-align: center;
+  }}
+  figure.fig-col {{
+    margin: 8pt 0 9pt 0;
+    padding: 4pt 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    text-align: center;
+  }}
+  figure.fig-col img {{
+    max-width: 98%;
+    max-height: 3.55in;
+    width: auto;
+    height: auto;
+    display: block;
+    margin: 0 auto 4pt auto;
+  }}
+  figure.fig-col figcaption {{
+    text-align: justify;
+    font-size: 8.4pt;
+    line-height: 1.28;
+    color: #222222;
   }}
   figure.fig-wide {{
     column-span: all;
