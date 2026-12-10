@@ -531,17 +531,17 @@ def main() -> None:
     axAb.plot(
         deta_g, 1e4 * g2_05["by_sigma0"][8.0]["g2_deta_net"],
         color="#9467bd", lw=2.0, ls="--",
-        label=f"3+1D Savchuk--Pratt ($\\sigma_0^\\eta = 8$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][8.0]['sigma_deta']:.2f}$)",
+        label=f"3+1D Pratt ($\\sigma_0^\\eta = 8$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][8.0]['sigma_deta']:.2f}$)",
     )
     axAb.plot(
         deta_g, 1e4 * g2_05["by_sigma0"][4.0]["g2_deta_net"],
         color="#1f77b4", lw=2.7, ls="-",
-        label=f"3+1D Savchuk--Pratt ($\\sigma_0^\\eta = 4$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][4.0]['sigma_deta']:.2f}$)",
+        label=f"3+1D Pratt ($\\sigma_0^\\eta = 4$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][4.0]['sigma_deta']:.2f}$)",
     )
     axAb.plot(
         deta_g, 1e4 * g2_05["by_sigma0"][2.0]["g2_deta_net"],
         color="#17becf", lw=2.0, ls="-.",
-        label=f"3+1D Savchuk--Pratt ($\\sigma_0^\\eta = 2$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][2.0]['sigma_deta']:.2f}$)",
+        label=f"3+1D Pratt ($\\sigma_0^\\eta = 2$, $\\sigma_{{\\Delta\\eta}}={g2_05['by_sigma0'][2.0]['sigma_deta']:.2f}$)",
     )
     axAb.plot(
         deta_g, 1e4 * g2_05["g2_deta_kapusta_plus_decay"],
@@ -560,12 +560,12 @@ def main() -> None:
     )
     axAb.axhline(0.0, color="black", lw=0.8, alpha=0.45)
     axAb.set_xlim(-1.62, 1.62)
-    axAb.set_ylim(-2.4, 7.6)
+    axAb.set_ylim(-2.4, 10.2)
     axAb.set_xlabel(r"Relative Pseudorapidity $\Delta\eta$")
     axAb.set_ylabel(r"Near-Side $10^4\,[G_2(\Delta\eta) - B]$ ($|\Delta\varphi| < \pi/2$)")
-    axAb.set_title("(b) 3+1D Savchuk (2025) vs. Kapusta--FDT vs. ALICE 0--5%")
+    axAb.set_title("(b) 3+1D Pratt vs. Kapusta--FDT vs. ALICE 0--5%")
     axAb.grid(True, alpha=0.28)
-    axAb.legend(loc="upper right", fontsize=7.6, framealpha=0.92, ncol=1)
+    axAb.legend(loc="upper right", fontsize=7.5, framealpha=0.93, ncol=1)
 
     # Panel (c): New 3+1D Azimuthal Projection G_2(Delta varphi) (|Delta eta| < 1.6) vs. ALICE 0-5% & 30-40%
     axAc = figA.add_subplot(gsA[1, 0])
@@ -592,9 +592,9 @@ def main() -> None:
     m_05_soft = g2_soft_by_cent["0-5%"]["by_sigma0"][4.0]["g2_dphi_full"]
     m_05_soft = m_05_soft - np.mean(m_05_soft)
 
-    axAc.plot(dphi_g, 1e3 * m_05_sav, color="#1f77b4", lw=2.5, label="3+1D Savchuk + Flux Tubes (0--5%)")
+    axAc.plot(dphi_g, 1e3 * m_05_sav, color="#1f77b4", lw=2.5, label="3+1D Pratt + Flux Tubes (0--5%)")
     axAc.plot(dphi_g, 1e3 * m_05_kap, color="#2ca02c", lw=2.0, ls="--", label="3+1D Kapusta--FDT + Flux Tubes (0--5%)")
-    axAc.plot(dphi_g, 1e3 * m_30_sav, color="#d62728", lw=2.4, ls="-.", label=r"3+1D Savchuk + Flux Tubes ($0.2\times$ 30--40%)")
+    axAc.plot(dphi_g, 1e3 * m_30_sav, color="#d62728", lw=2.4, ls="-.", label=r"3+1D Pratt + Flux Tubes ($0.2\times$ 30--40%)")
     axAc.plot(dphi_g, 1e3 * m_05_soft, color="#9467bd", lw=2.0, ls=":", label=r"Softer $0.20 \leq p_T \leq 0.50$ GeV/$c$ (0--5%)")
 
     axAc.axhline(0.0, color="black", lw=0.8, alpha=0.45)
@@ -630,19 +630,19 @@ def main() -> None:
         fmt="s", color="#d62728", ms=4.8, capsize=2.5,
         label=r"ALICE $\sigma_{\Delta\varphi}$ [rad] ($G_2^{\mathrm{CI}}$)",
     )
-    axAd.plot(np_mod, sig_eta_sav, "o-", color="#1f77b4", lw=2.5, ms=4.5, label=r"3+1D Savchuk $\sigma_{\Delta\eta}$ ($0.2$--$2.0$ GeV/$c$)")
+    axAd.plot(np_mod, sig_eta_sav, "o-", color="#1f77b4", lw=2.5, ms=4.5, label=r"3+1D Pratt $\sigma_{\Delta\eta}$ ($0.2$--$2.0$ GeV/$c$)")
     axAd.plot(np_mod, sig_eta_soft, "^--", color="#9467bd", lw=2.0, ms=4.5, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\eta}$")
     axAd.plot(np_mod, sig_phi_sav, "s-", color="#d62728", lw=2.5, ms=4.5, label=r"3+1D Radial-Focused $\sigma_{\Delta\varphi}$ [rad]")
     axAd.plot(np_mod, sig_phi_soft, "v:", color="#ff7f0e", lw=2.0, ms=4.5, label=r"Softer $0.2$--$0.5$ GeV/$c$ $\sigma_{\Delta\varphi}$ [rad]")
     axAd.plot(np_mod, sig_eta_kap, "d-.", color="#2ca02c", lw=2.0, ms=4.5, label=r"3+1D Kapusta--FDT $\sigma_{\Delta\eta}$ ($\delta\Phi_0=0$)")
 
     axAd.set_xlim(0.0, 405.0)
-    axAd.set_ylim(0.32, 0.96)
+    axAd.set_ylim(0.28, 1.09)
     axAd.set_xlabel(r"Participating Nucleons $\langle N_{\mathrm{part}}\rangle$")
     axAd.set_ylabel(r"Near-Side Widths $\sigma_{\Delta\eta}$ & $\sigma_{\Delta\varphi}$ [rad]")
     axAd.set_title("(d) Viscous Broadening & Radial-Flow Narrowing vs. ALICE")
     axAd.grid(True, alpha=0.28)
-    axAd.legend(loc="upper left", fontsize=7.3, framealpha=0.92, ncol=2)
+    axAd.legend(loc="upper left", fontsize=7.3, framealpha=0.93, ncol=2)
 
     for out_p in [
         docs_dir / "lhc_g2_savchuk_kapusta_continuation.png",
@@ -866,7 +866,7 @@ def main() -> None:
     )
     ax2b.plot(
         eos_susc["Lattice QCD"]["T_mev"], 0.10 * eos_susc["Lattice QCD"]["chi_EE_over_T4"],
-        color="#1f77b4", lw=2.4, ls="--", label=r"Savchuk (2025) $0.1\,\chi_{EE}/T^4$ (HotQCD EoS)",
+        color="#1f77b4", lw=2.4, ls="--", label=r"Pratt Suscept. $0.1\,\chi_{EE}/T^4$ (HotQCD EoS)",
     )
     ax2b.plot(
         eos_susc["Softened Critical"]["T_mev"], 0.10 * eos_susc["Softened Critical"]["chi_EE_over_T4"],
@@ -874,7 +874,7 @@ def main() -> None:
     )
     ax2b.plot(
         eos_susc["Lattice QCD"]["T_mev"], 0.25 * eos_susc["Lattice QCD"]["chi_PP_over_T4"],
-        color="#2ca02c", lw=2.2, ls="-.", label=r"Savchuk (2025) $0.25\,\chi_{PP}/T^4$",
+        color="#2ca02c", lw=2.2, ls="-.", label=r"Pratt Suscept. $0.25\,\chi_{PP}/T^4$ (HotQCD EoS)",
     )
     ax2b.set_xlim(115.0, 410.0)
     ax2b.set_ylim(0.0, 9.2)

@@ -1057,10 +1057,11 @@ def adjoint_savchuk_cooling_covariance_and_g0(
     use_two_thirds_dealias: bool = False,
     hypervisc_strength: float = 0.04,
 ) -> tuple[jax.Array, jax.Array]:
-    """Covariant 3+1D Savchuk-Pratt susceptibility-cooling backward adjoint in O(1)-step VRAM.
+    """Covariant 3+1D Pratt susceptibility-cooling backward adjoint in O(1)-step VRAM.
 
-    Generalizes Eqs. (87)-(92) of Savchuk, J. Phys. G 52, 035106 (2025) [arXiv:2402.12504] and
-    Savchuk & Pratt, Phys. Rev. C 109, 024910 (2024) covariantly to 3+1D causal Israel-Stewart
+    Generalizes Pratt's two-point local-plus-balancing susceptibility-cooling formalism
+    (Pratt, Kim & Plumberg, PRC 98, 014904 (2018); Savchuk & Pratt, PRC 109, 024910 (2024);
+    Savchuk, J. Phys. G 52, 035106 (2025) Eqs. 87-92) covariantly to 3+1D causal Israel-Stewart
     hydrodynamics by integrating the positive comoving susceptibility-cooling four-divergence
         Delta X_{AB} = -[partial_tau(tau gamma chi_{AB}) + partial_i(tau u^i chi_{AB})] Delta tau >= 0
     along reverse-time ETD2RK adjoint trajectories g(tau) = G^T(tau_f, tau) w, avoiding any
@@ -1131,7 +1132,7 @@ def adjoint_savchuk_cooling_covariance_and_g0(
         tm = 0.5 * (t0 + t1)
         bgm = 0.5 * (bg0 + bg1)
 
-        # 1. Savchuk & Pratt (2024/2025) covariant 3+1D susceptibility-cooling balancing source
+        # 1. Pratt covariant 3+1D susceptibility-cooling balancing source
         Xee0, Xpp0, _, _, _, _, _ = comoving_susc_and_flux(bg0, t0)
         Xee1, Xpp1, _, _, _, _, _ = comoving_susc_and_flux(bg1, t1)
         _, _, chi_ee_m, chi_pp_m, gam_m, w_m, T_m = comoving_susc_and_flux(bgm, tm)
