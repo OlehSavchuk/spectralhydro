@@ -27,7 +27,7 @@ Our analytic $(2+1)$-flavor lQCD crossover parameterization satisfies $T\,ds/d\e
 
 ![3+1D Continuation of G2(Delta eta) vs ALICE 0-5% PbPb Data](../docs/figures/prl_g2_deta_3panel.png)
 
-Radial collective expansion boosts accepted $\langle p_t\rangle$ from $467$ to $630\ \mathrm{MeV}$ and morphs fluid-frame $\chi_{EE}$ and $\chi_{PP}$ correlations into laboratory-frame $p_t$–$p_t$ correlations ($8.7\times$ enhancement over zero radial boost). Including surviving odd collective flow harmonics ($+\frac{4}{\pi}V_{1\Delta}^{(p_t)} - \frac{4}{3\pi}V_{3\Delta}^{(p_t)} + V_{0\Delta}^{(p_t)}$) inside $|\Delta\phi| < \pi/2$ lifts the $|\Delta\eta| \in [0.6, 1.5]$ wings into quantitative agreement with ALICE $0\text{--}5\%$ $\mathrm{PbPb}$ data for $\sigma_0^\eta = 4$.
+Radial collective expansion boosts accepted $\langle p_t\rangle$ from $467$ to $630\ \mathrm{MeV}$ and morphs fluid-frame $\chi_{EE}$ and $\chi_{PP}$ correlations into laboratory-frame $p_t$–$p_t$ correlations ($8.7\times$ enhancement over zero radial boost). Turning off hydrodynamic thermal fluctuations (`no hydro fluc.`, dotted black lines) leaves only a shallow, nearly flat flow background ($\le 1.0\times 10^{-4}$, $<15\%$ of the ALICE peak), demonstrating that hydrodynamic thermal fluctuations (`hydro fluc.`, dashed blue lines) generate $\sim 85\%$ of the near-side $G_2(\Delta\eta)$ ridge while surviving odd background harmonics ($+\frac{4}{\pi}V_{1\Delta}^{(p_t)} - \frac{4}{3\pi}V_{3\Delta}^{(p_t)} + V_{0\Delta}^{(p_t)}$) lift the $|\Delta\eta| \in [0.6, 1.5]$ wings onto ALICE $0\text{--}5\%$ $\mathrm{PbPb}$ data for $\sigma_0^\eta = 4$ (`full`, solid blue lines).
 
 ### 3. Azimuthal $G_2(\Delta\phi)$ Modulation & Centrality Widths
 

@@ -255,7 +255,7 @@ def main() -> None:
     save_both(fig1, docs_dir, paper_dir, "prl_sources_eos")
 
     # =========================================================================
-    # FIG. 2: 3-Panel G_2(Delta eta) Continuation (3 lines/panel, exact corr-normalizedto-yield-Pasi.pdf style!)
+    # FIG. 2: 3-Panel G_2(Delta eta) Continuation (3 lines/panel: no hydro fluc., hydro fluc., full + ALICE)
     # =========================================================================
     deta = curves["deta"]
     B_alice_05 = 7.6e-4
@@ -268,33 +268,33 @@ def main() -> None:
     for idx, (ax, sig_k, plab) in enumerate(zip(axes2, [8, 4, 2], ["(a)", "(b)", "(c)"])):
         style_ax(ax)
         B_mod = float(curves[f"bg_{sig_k}"][-1])
-        y_init = 1e3 * curves[f"preeq_{sig_k}"]
+        y_bg_only = 1e3 * (curves[f"bg_{sig_k}"] - B_mod)
         y_hyd = 1e3 * curves[f"net_{sig_k}"]
         y_full = 1e3 * (curves[f"full_{sig_k}"] - B_mod)
 
-        # Strictly 3 lines + ALICE data (exact Savchuk 2025 Fig. 2 blue dotted / dashed / solid + red circles!)
-        ax.plot(deta, y_init, ":", color="blue", lw=2.3, label="initial")
-        ax.plot(deta, y_hyd, "--", color="blue", lw=2.3, label="+ hydro")
-        ax.plot(deta, y_full, "-", color="blue", lw=2.4, label="+ flow bg")
+        # Strictly 3 lines + ALICE data: pure background (no hydro fluc.), hydro fluc. only, and full!
+        ax.plot(deta, y_bg_only, ":", color="black", lw=2.3, label="no hydro fluc.")
+        ax.plot(deta, y_hyd, "--", color="blue", lw=2.3, label="hydro fluc.")
+        ax.plot(deta, y_full, "-", color="blue", lw=2.4, label="full")
         ax.plot(al_eta, al_y, "o", color="red", ms=5.8, zorder=5, label="ALICE")
 
         ax.set_xlim(-1.68, 1.68)
-        ax.set_ylim(-0.68, 1.08)
+        ax.set_ylim(-0.38, 1.05)
         ax.set_xticks([-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5])
         ax.set_xlabel(r"$\Delta\eta$")
         ax.text(0.87, 0.89, plab, transform=ax.transAxes, fontsize=15.5)
-        ax.text(0.42, 0.44, rf"$\sigma_0^\eta = {sig_k}$", transform=ax.transAxes, fontsize=15.0)
+        ax.text(0.41, 0.43, rf"$\sigma_0^\eta = {sig_k}$", transform=ax.transAxes, fontsize=15.0)
 
         if idx == 0:
             ax.set_ylabel(r"$G_2(\Delta\eta)$")
             ax.text(0.01, 1.02, r"$\times 10^{-3}$", transform=ax.transAxes, fontsize=13.5)
-            ax.text(0.07, 0.17, r"$\eta_s/s = 0.125,\ \tau_0 = 0.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.5)
-            ax.text(0.07, 0.06, r"$T_f = 140\,\mathrm{MeV},\ \tau_f = 10.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.5)
+            ax.text(0.06, 0.16, r"$\eta_s/s = 0.125,\ \tau_0 = 0.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
+            ax.text(0.06, 0.05, r"$T_f = 140\,\mathrm{MeV},\ \tau_f = 10.6\,\mathrm{fm}/c$", transform=ax.transAxes, fontsize=12.2)
         elif idx == 1:
-            ax.legend(loc="lower center", ncol=2, columnspacing=1.1, handlelength=1.9, bbox_to_anchor=(0.5, 0.01))
+            ax.legend(loc="lower center", ncol=2, columnspacing=0.9, handlelength=1.8, fontsize=11.6, bbox_to_anchor=(0.5, 0.00))
         else:
             ax.text(0.08, 0.80, r"$\mathrm{PbPb}\ \sqrt{s_{NN}} = 2.76\,\mathrm{TeV},\ 0-5\%$", transform=ax.transAxes, fontsize=12.5)
-            ax.text(0.08, 0.07, r"$0.2 < p_t[\mathrm{GeV}] < 2,\ |\Delta\phi| < \pi/2$", transform=ax.transAxes, fontsize=12.2)
+            ax.text(0.08, 0.06, r"$0.2 < p_t[\mathrm{GeV}] < 2,\ |\Delta\phi| < \pi/2$", transform=ax.transAxes, fontsize=12.0)
 
     save_both(fig2, docs_dir, paper_dir, "prl_g2_deta_3panel")
 
@@ -320,7 +320,7 @@ def main() -> None:
     ax3a.plot(al_p30, al_g30, "s", color="red", ms=4.8, label=r"$0.2\times$ ALICE 30-40%")
     # 3 lines in Panel (a)
     ax3a.plot(dphi, m_05_full, "-", color="blue", lw=2.4, label="0-5% full")
-    ax3a.plot(dphi, m_05_bg, "--", color="blue", lw=2.1, label="0-5% flow bg")
+    ax3a.plot(dphi, m_05_bg, "--", color="blue", lw=2.1, label="0-5% no hydro fluc.")
     ax3a.plot(dphi, m_30_full, "-", color="red", lw=2.4, label=r"$0.2\times$ 30-40% full")
     ax3a.set_xlim(-0.5 * np.pi, 1.5 * np.pi)
     ax3a.set_ylim(-6.2, 11.2)
