@@ -66,6 +66,13 @@ from spectralhydro.lhc_pbpb import (
     g2_pt_harmonic_cell_moments,
     optical_glauber_pbpb_3d,
 )
+from spectralhydro.charge_diffusion import (
+    ALICE_276TEV_D_MEASURE_DATA,
+    WB_LQCD_OMEGA_Q_DATA,
+    adjoint_charge_diffusion_variances,
+    compute_3d_electric_charge_d_measure,
+    omega_q_profile,
+)
 from spectralhydro.star_auau import (
     STAR_200GEV_AUAU_DATA,
     GlauberInitialState,
@@ -75,6 +82,7 @@ from spectralhydro.star_auau import (
 )
 
 __all__ = [
+    "ALICE_276TEV_D_MEASURE_DATA",
     "ALICE_276TEV_G2_DATA",
     "ALICE_276TEV_PT_FLUC_DATA",
     "ALICE_276TEV_SOFT_HARMONICS_DATA",
@@ -84,6 +92,8 @@ __all__ = [
     "HOTQCD_2014_EOS_DATA",
     "STAR_200GEV_AUAU_DATA",
     "TransportEOS",
+    "WB_LQCD_OMEGA_Q_DATA",
+    "adjoint_charge_diffusion_variances",
     "adjoint_fdt_covariance_and_g0",
     "adjoint_savchuk_cooling_covariance_and_g0",
     "alice_acceptance_cell_densities",
@@ -98,6 +108,7 @@ __all__ = [
     "canonical_lorentz_boost",
     "coeffs_to_shear_3x3",
     "combine_and_rotate_to_cartesian",
+    "compute_3d_electric_charge_d_measure",
     "compute_3d_hydro_response_coefficients",
     "compute_3d_savchuk_g2_correlator",
     "compute_alice_pt_centrality_point",
@@ -123,6 +134,7 @@ __all__ = [
     "linearized_forward_propagate_batch",
     "make_spectral_wavenumbers_and_filter",
     "nonlinear_milne_rhs",
+    "omega_q_profile",
     "optical_glauber_auau_3d",
     "optical_glauber_pbpb_3d",
     "pointwise_noise_coupling_and_variance",

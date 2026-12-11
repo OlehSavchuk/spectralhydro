@@ -426,3 +426,39 @@ def test_3d_savchuk_and_kapusta_g2_lhc_continuation():
 
 
 
+
+
+def test_3d_electric_charge_diffusion_and_d_measure():
+    """Verify 4pi charge conservation, Pratt-Kapusta FDT identity, and QGP vs HG D(Delta eta) suppression."""
+    import numpy as np
+    from spectralhydro import (
+        ALICE_276TEV_D_MEASURE_DATA,
+        adjoint_charge_diffusion_variances,
+        compute_3d_electric_charge_d_measure,
+    )
+
+    assert len(ALICE_276TEV_D_MEASURE_DATA["delta_eta"]) == 8
+    eos_q = TransportEOS.lattice_qcd(eta_over_s=0.20, eps_reg=0.22)
+    grid, box = (14, 14, 24), (36.0, 36.0, 10.0)
+    dV = (box[0] / grid[0]) * (box[1] / grid[1]) * (box[2] / grid[2])
+    gl = optical_glauber_pbpb_3d(3.0, grid, box, eos=eos_q, kappa_eps=50.0, eps_floor=0.25, nucleon_smearing_fm=1.1, dtype=jnp.float32)
+    taus = jnp.linspace(0.6, 2.6, 49, dtype=jnp.float32)
+    bg = evolve_nonlinear_background(eos_q, gl.phi_init, taus, box, False, True, 0.04)
+
+    # 1. Constant 4pi weight w_Q == dV must stay invariant under backward adjoint (total charge conservation)
+    w_one = jnp.full((1,) + grid, dV, dtype=jnp.float32)
+    _, cov_k_one, g0_one = adjoint_charge_diffusion_variances(eos_q, bg, taus, w_one, box, two_pi_T_Dq=2.0)
+    assert float(jnp.max(jnp.abs(g0_one[0, ..., 0] / dV - 1.0))) < 1e-5
+    assert float(jnp.abs(cov_k_one[0, 0])) < 1e-8
+
+    # 2. QGP/lQCD D^corr(Delta eta) is suppressed below Hadron Gas and Pratt agrees closely with Kapusta-FDT
+    res_lqcd = compute_3d_electric_charge_d_measure(
+        eos_q, bg, taus, box, eta_cuts=(0.2, 0.5, 0.8), two_pi_T_Dq=2.0, T_kin_mev=0.0, omega_mode="lqcd", hypervisc_strength=0.008
+    )
+    res_hg = compute_3d_electric_charge_d_measure(
+        eos_q, bg, taus, box, eta_cuts=(0.2, 0.5, 0.8), two_pi_T_Dq=2.0, T_kin_mev=0.0, omega_mode="hg", hypervisc_strength=0.008
+    )
+    assert np.all(res_lqcd["D_corr_pratt"] < res_hg["D_corr_pratt"])
+    assert 3.0 < res_lqcd["D_corr_pratt"][0] < 3.9
+    assert res_lqcd["D_corr_pratt"][0] > res_lqcd["D_corr_pratt"][1] > res_lqcd["D_corr_pratt"][2]
+    assert np.max(np.abs(res_lqcd["D_pratt"] - res_lqcd["D_kapusta"])) < 0.08
