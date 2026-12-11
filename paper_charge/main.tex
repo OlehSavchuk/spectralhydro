@@ -1,0 +1,108 @@
+\documentclass[twocolumn,floatfix,superscriptaddress,nofootinbib,prl]{revtex4-2}
+
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+
+\newcommand{\mean}[1]{\langle #1 \rangle}
+
+\begin{document}
+
+\title{Two-wave dynamical survival of quark-gluon plasma electric-charge fluctuations in (3+1)D relativistic hydrodynamics}
+
+\author{Oleh Savchuk}\thanks{Corresponding author}
+\email{savchuk@frib.msu.edu}
+\affiliation{International Research Laboratory on Nuclear Physics and Astrophysics, Michigan State University and CNRS, East Lansing, MI 48824, USA}
+
+\date{\today}
+
+\begin{abstract}
+Event-by-event net-electric-charge fluctuations quantified by $D(\Delta\eta) = 4\kappa_2[Q^{\mathrm{acc}}]/\mean{N_{\mathrm{ch}}^{\mathrm{acc}}}$ are investigated dynamically in (3+1)D causal relativistic viscous hydrodynamics coupled to causal Cattaneo charge diffusion and lattice Quantum Chromodynamics (lQCD) susceptibilities. Although the local normalized charge susceptibility $\omega_{\mathrm{lQCD}}(T)$ rises smoothly to the hadronic baseline near particlization, $1/\tau^2$ Milne geometric dilution collapses the late-time longitudinal diffusion horizon, trapping crossover balancing pairs inside the acceptance window so early fractional-charge quark-gluon plasma suppression survives dynamically without chemical freeze-out of $\chi_2^Q(T)$. Comparison with ALICE $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ $\mathrm{PbPb}$ data favors QGP electric diffusivity $2\pi T D_Q = 2.3^{+0.7}_{-0.6}$, consistent with lQCD, and yields parameter-free predictions for LHC Run~2.
+\end{abstract}
+
+\maketitle
+
+\paragraph{\bf Introduction.}
+Event-by-event fluctuations of conserved electric charge were proposed more than two decades ago as a direct signature of deconfinement in ultrarelativistic nuclear collisions~\cite{Asakawa:2000wh,Jeon:2000wg}. Because quarks carry fractional electric charges ($q_u = +2/3$, $q_{d,s} = -1/3$) whereas hadrons carry integer unit charges, the $D$-measure of net-charge variance $Q = N_+ - N_-$ normalized by charged multiplicity $N_{\mathrm{ch}} = N_+ + N_-$,
+\begin{equation}
+    D(\Delta\eta) = 4\,\frac{\kappa_2[Q^{\mathrm{acc}}]}{\mean{N_{\mathrm{ch}}^{\mathrm{acc}}}}, \label{eq:D_def}
+\end{equation}
+is strongly suppressed in a grand-canonical quark-gluon plasma ($D_{\mathrm{QGP}} \approx 1$) relative to an uncorrelated pion gas ($D_\pi = 4$) or a hadron resonance gas ($D_{\mathrm{HG}} \approx 3$ after neutral resonance decays)~\cite{Jeon:2000wg}. Experimental measurements at RHIC and by the ALICE Collaboration in $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ $\mathrm{PbPb}$ collisions~\cite{ALICE:2012xnj} found intermediate values $D^{\mathrm{corr}}(\Delta\eta = 1.6) = 2.30 \pm 0.21$ whose interpretation remained inconclusive due to the interplay of exact charge conservation, diffusive broadening, collective radial flow, and finite transverse-momentum cuts.
+
+Recently, Parra \emph{et al.}~\cite{Parra:2025prl} formulated a two-point spatial-rapidity density correlator~\cite{Vovchenko:2024pvk} incorporating resonance decays, blast-wave kinematic cuts, and a Gaussian local charge-conservation kernel of effective volume fraction $V_c/V_{\mathrm{tot}}$, finding that a static QGP susceptibility $\omega_{\mathrm{QGP}} = 0.36$ describes the ALICE data for almost any conservation range whereas a static hadron gas ($\omega_{\mathrm{HG}} = 1.1$) requires very short-range conservation. That static result raises a central dynamical puzzle: in first-principles $(2+1)$-flavor lattice QCD (lQCD), the deconfinement transition at zero baryon chemical potential is a smooth crossover across which the normalized electric-charge susceptibility rises continuously from $\omega \approx 0.43$ at $T \gtrsim 300\ \mathrm{MeV}$ to the hadron-gas value $\omega \approx 1.0\text{--}1.1$ at particlization $T \approx 140\text{--}155\ \mathrm{MeV}$~\cite{Borsanyi:2011sw,Borsanyi:2013bia}. Why, then, should final-state hadrons exhibit QGP-suppressed net-charge variance without postulating an ad-hoc early freeze-out of $\chi_2^Q(T)$?
+
+In this Letter, we resolve this puzzle dynamically by coupling causal second-order electric-charge diffusion to full (3+1)D causal viscous hydrodynamics constrained by lQCD susceptibilities. Using Pratt's two-wave charge-correlation mechanism~\cite{Pratt:2012dz,Pratt:2017oyf,Pratt:2021balance,Savchuk:2023prc}, we demonstrate that local charge susceptibility remains in full thermodynamic equilibrium all the way to hadronization, yet geometric $1/\tau^2$ longitudinal dilution in Milne coordinates traps the late crossover hadronization wave inside the experimental pseudorapidity window so that only the early deconfined quark wave survives in $D(\Delta\eta)$.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/prl_charge_susc_and_two_wave.pdf}
+    \caption{Normalized primordial electric-charge variance $\omega(T) = \kappa_2[Q]/\mean{N_{\mathrm{ch}}^{\mathrm{prim}}}$ from Wuppertal--Budapest $(2+1)$-flavor lQCD~\cite{Borsanyi:2011sw,Borsanyi:2013bia} compared with the hadron resonance gas ($\omega_{\mathrm{HG}} = 1.10$) and free massless QGP ($\omega_{\mathrm{QGP}} = 0.36$) baselines (a), and proper-time evolution of the entropy-weighted fireball susceptibility $\mean{\omega_{\mathrm{lQCD}}(\tau)}_s$ alongside the remaining Milne longitudinal diffusion horizon $\sigma_\eta^{\mathrm{diff}}(\tau,\tau_f)$ in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ for $2\pi T D_Q = 2.3$ versus $6.0$ (b).}
+    \label{fig:two_wave}
+\end{figure*}
+
+\paragraph{\bf Causal Charge Diffusion and Two-Wave Evolution.}
+We evolve the background energy-momentum tensor $T^{\mu\nu} = \epsilon u^\mu u^\nu + (p+\Pi)\Delta^{\mu\nu} + \pi^{\mu\nu}$ of central $\mathrm{PbPb}$ collisions in Milne coordinates $x^\mu = (\tau,x,y,\eta_s)$ ($\sqrt{-g} = \tau$) using causal Israel-Stewart hydrodynamics~\cite{Israel:1979wp,Denicol:2012cn} with a $(2+1)$-flavor lQCD crossover equation of state~\cite{Bazavov:2014pvz}, calibrated shear and bulk viscosities $\eta_s/s = 0.24$, $\tau_\pi = 2.6\,\eta_s/(sT)$, and $\zeta/s_{\max} = 0.042$ from $\tau_0 = 0.42\ \mathrm{fm}/c$ to particlization at $\tau_f = 10.1\ \mathrm{fm}/c$ ($\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$, $dN_{\mathrm{ch}}/d\eta = 1602$) and $\tau_f = 10.8\ \mathrm{fm}/c$ ($\sqrt{s_{NN}} = 5.02\ \mathrm{TeV}$, $dN_{\mathrm{ch}}/d\eta = 1943$)~\cite{Savchuk:2024g2}. On this expanding (3+1)D background, fluctuations of the conserved electric four-current $J_Q^\mu = n_Q u^\mu + j_Q^\mu$ ($u_\mu j_Q^\mu = 0$) obey current conservation $D_\mu J_Q^\mu = 0$ coupled to the causal Cattaneo--Israel-Stewart relaxation equation~\cite{Israel:1979wp,Kapusta:2014dja}
+\begin{equation}
+    \tau_Q \Delta^\mu_{\ \nu} u^\lambda D_\lambda j_Q^\nu + j_Q^\mu = -\kappa_Q \Delta^{\mu\nu}\partial_\nu\!\left(\frac{\mu_Q}{T}\right) + \xi_Q^\mu, \label{eq:cattaneo}
+\end{equation}
+where $\delta(\mu_Q/T) = \delta n_Q / \chi_2^Q(T)$, $\kappa_Q = D_Q \chi_2^Q(T)$ is the charge conductivity, $D_Q$ is the electric charge diffusivity parameterized by dimensionless $2\pi T D_Q$, $\tau_Q = 2 D_Q$ enforces causal front speed $v_{\mathrm{front}}^2 = D_Q/\tau_Q = 1/2 < 1$, and $\xi_Q^\mu$ is thermal white noise fixed by the fluctuation-dissipation theorem.
+
+Following Refs.~\cite{Pratt:2012dz,Pratt:2017oyf,Savchuk:2023prc,Parra:2025prl}, we relate the local equilibrium electric-charge susceptibility $\chi_2^Q(T)$ to entropy density $s(T)$ through the normalized primordial variance
+\begin{equation}
+    \omega(T) \equiv \frac{\kappa_2[Q]}{\mean{N_{\mathrm{ch}}^{\mathrm{prim}}}} = \frac{\chi_2^Q(T)}{s(T)}\,\frac{S}{\mean{N_{\mathrm{ch}}}}\,\gamma_Q, \label{eq:omega_T}
+\end{equation}
+where $\gamma_Q = \mean{N_{\mathrm{ch}}}/\mean{N_{\mathrm{ch}}^{\mathrm{prim}}} \simeq 1.67$ accounts for charged-track multiplication from neutral resonance decays (such as $\rho^0 \to \pi^+\pi^-$) that conserve net charge, and our (3+1)D viscous evolution yields $S/\mean{N_{\mathrm{ch}}} = 6.84$, consistent with $6.7 \pm 0.8$ extracted at the LHC~\cite{Hanus:2019fnc}. As shown in Fig.~\ref{fig:two_wave}(a), Wuppertal--Budapest $(2+1)$-flavor lQCD data~\cite{Borsanyi:2011sw,Borsanyi:2013bia} interpolate smoothly from $\omega \approx 0.42$ at $T = 400\ \mathrm{MeV}$ (near the free massless $u,d,s$ limit $\omega_{\mathrm{QGP}} = 0.36$) to $\omega \approx 0.98\text{--}1.09$ at $T = 125\text{--}140\ \mathrm{MeV}$ (matching $\omega_{\mathrm{HG}} \simeq 1.10$).
+
+In Pratt's two-point correlation formalism~\cite{Pratt:2012dz,Pratt:2017oyf,Savchuk:2023prc}, the equal-time covariance of comoving net-charge density $\mathcal{Q}(\tau,\mathbf{x}) = \tau J_Q^{\hat{\tau}}$ separates into a singular local grand-canonical term $X_Q(\tau,\mathbf{x}) = \tau\gamma\chi_2^Q(T)$ and a smooth balancing correlation,
+\begin{equation}
+    \mathcal{C}_2^Q(\mathbf{x}_1,\mathbf{x}_2;\tau) = X_Q(\tau,\mathbf{x}_1)\,\delta^{(3)}(\mathbf{x}_1-\mathbf{x}_2) + C'_{QQ}(\mathbf{x}_1,\mathbf{x}_2;\tau), \label{eq:C2Q_split}
+\end{equation}
+obeying exact global charge conservation $\int d^3x_2\,\mathcal{C}_2^Q(\mathbf{x}_1,\mathbf{x}_2;\tau) = 0$. Denoting the retarded (3+1)D causal diffusion Green's function by $\mathbf{G}_Q(\tau_f,\tau)$, any change of the comoving susceptibility along the flow sources a balancing pair wave so that at $\tau_f$,
+\begin{align}
+    &C'_{QQ}(\mathbf{x}_1,\mathbf{x}_2;\tau_f) = \int d^3x'\,d^3x''\,G_{QQ}(\mathbf{x}_1,\mathbf{x}';\tau_f,\tau_0) \nonumber\\
+    &\qquad \times G_{QQ}(\mathbf{x}_2,\mathbf{x}'';\tau_f,\tau_0)\,C_{QQ}^0(\mathbf{x}',\mathbf{x}'';\tau_0) \nonumber\\
+    &\quad - \int_{\tau_0}^{\tau_f}\!d\tau \int d^3x'\,G_{QQ}(\mathbf{x}_1,\mathbf{x}';\tau_f,\tau)\,G_{QQ}(\mathbf{x}_2,\mathbf{x}';\tau_f,\tau)\,\dot{X}_Q(\tau,\mathbf{x}'), \label{eq:Cprime_QQ}
+\end{align}
+where $\dot{X}_Q = \partial_\tau X_Q + \partial_i(\tilde{v}^i X_Q)$ [$\tilde{\mathbf{v}} = (v_x,v_y,v_\eta/\tau)$] and $C_{QQ}^0(\tau_0)$ is a Sinkhorn-balanced Gaussian initial conservation kernel of longitudinal width $\sigma_{0Q}^\eta$ satisfying $\int d^3x_2\,C_{QQ}^0(\mathbf{x}_1,\mathbf{x}_2;\tau_0) = -X_Q(\tau_0,\mathbf{x}_1)$ identically. Both the formal proof that Eq.~\eqref{eq:Cprime_QQ} equals the stochastic Kapusta--FDT Cattaneo integral and our spectral backward-adjoint solver are detailed in the Supplemental Material~\cite{SuppMat}.
+
+Figure~\ref{fig:two_wave}(b) reveals the dynamical origin of the two-wave survival mechanism in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$. At hydrodynamization $\tau_0 = 0.42\ \mathrm{fm}/c$, the entropy-weighted fireball susceptibility starts in the fractional-charge QGP regime, $\mean{\omega_{\mathrm{lQCD}}(\tau_0)}_s = 0.445$, where the remaining Milne longitudinal diffusion horizon $\sigma_\eta^{\mathrm{diff}}(\tau,\tau_f) = [2\int_\tau^{\tau_f} d\tau'\,D_Q(\tau')/\tau'^2]^{1/2}$ is broad ($\sigma_\eta^{\mathrm{diff}}(\tau_0,\tau_f) = 1.06$ at $2\pi T D_Q = 2.3$), allowing initial quark-antiquark balancing pairs to separate beyond experimental midrapidity cuts. Conversely, the subsequent crossover rise $\Delta\mean{\omega}_s \approx +0.47$ (to $\mean{\omega_{\mathrm{lQCD}}(\tau_f)}_s = 0.914$) occurs predominantly at late proper times $\tau \gtrsim 4\text{--}10\ \mathrm{fm}/c$, where $1/\tau^2$ geometric dilution has collapsed the remaining longitudinal diffusion horizon below $\sigma_\eta^{\mathrm{diff}}(5\ \mathrm{fm}/c,\tau_f) = 0.30$. Because $\dot{X}_Q > 0$ enters Eq.~\eqref{eq:Cprime_QQ} with a \emph{minus} sign, every unit of local hadronic susceptibility growth $+\Delta X_Q$ is accompanied by a tightly localized negative balancing pair wave $-\Delta X_Q$ that remains trapped inside $|\tilde{\eta}| < \tilde{\eta}_{\mathrm{cut}}$ and cancels out of $\kappa_2[Q^{\mathrm{acc}}]$, unless $2\pi T D_Q$ is unusually large [dotted curve in Fig.~\ref{fig:two_wave}(b)].
+
+To compare directly with experiment, each freeze-out cell emits charged hadrons via Cooper-Frye particlization~\cite{Cooper:1974mv} followed by adiabatic hadronic cooling to ALICE kinetic freeze-out temperatures ($T_{\mathrm{kin}} = 95\ \mathrm{MeV}$ at $2.76\ \mathrm{TeV}$ and $90\ \mathrm{MeV}$ at $5.02\ \mathrm{TeV}$, boosting $\mean{\beta_\perp}$ to $0.66$)~\cite{ALICE:2013mez,ALICE:2019hno,Parra:2025prl}. Denoting by $p_{\mathrm{acc}}(\mathbf{x}) \in [0,1]$ the single-track probability to fall within $p_T^{\min} < p_T < p_T^{\max}$ and $|\tilde{\eta}| < \tilde{\eta}_{\mathrm{cut}}$ ($\Delta\eta = 2\tilde{\eta}_{\mathrm{cut}}$), binomial acceptance folding~\cite{Vovchenko:2024pvk,Parra:2025prl} gives
+\begin{align}
+    \kappa_2[Q^{\mathrm{acc}}] &= \int d^3x\,\tau_f\bar{n}_{\mathrm{ch}}(\mathbf{x})\,p_{\mathrm{acc}}(\mathbf{x})\big[1 - p_{\mathrm{acc}}(\mathbf{x})\big] \nonumber\\
+    &\quad + \int d^3x_1\,d^3x_2\,p_{\mathrm{acc}}(\mathbf{x}_1)\,\mathcal{C}_2^Q(\mathbf{x}_1,\mathbf{x}_2;\tau_f)\,p_{\mathrm{acc}}(\mathbf{x}_2), \label{eq:k2_acc}
+\end{align}
+which vanishes identically in $4\pi$ acceptance ($p_{\mathrm{acc}} \equiv 1$), approaches the Poisson limit $D \to 4$ as $\Delta\eta \to 0$, and reduces to Eq.~(6) of Ref.~\cite{Parra:2025prl} when $\chi_2^Q$ and $C'_{QQ}$ are held static.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/prl_electric_charge_d_measure.pdf}
+    \caption{Global-conservation-corrected $D^{\mathrm{corr}}(\Delta\eta)$ ($0.2 < p_T < 5.0\ \mathrm{GeV}/c$) in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ compared against ALICE measurements~\cite{ALICE:2012xnj} for dynamic (3+1)D lQCD evolution at $2\pi T D_Q = 2.3$ and $4.0$ versus (3+1)D hadron-gas evolution ($\omega_{\mathrm{HG}} = 1.1$) (a), and uncorrected $D(\Delta\eta)$ predictions for $0\text{--}5\%$ $\mathrm{PbPb}$ at $\sqrt{s_{NN}} = 5.02\ \mathrm{TeV}$ comparing local ($\sigma_{0Q}^\eta = 0.5$) and global ($\sigma_{0Q}^\eta \to \infty$) initial charge conservation in lQCD against hadron gas (b).}
+    \label{fig:d_measure_alice}
+\end{figure*}
+
+\paragraph{\bf Comparison with ALICE Data and Run 2 Predictions.}
+The ALICE Collaboration reported net-charge fluctuations in $0\text{--}5\%$ central $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ for $0.2 < p_T < 5.0\ \mathrm{GeV}/c$ and $0.2 \le \Delta\eta \le 1.6$ using the global-conservation-corrected observable $D^{\mathrm{corr}} = (D' + D'')/2$, where $D' = D + 4\mean{p}$ and $D'' = D/(1 - \mean{p})$ with $\mean{p} = \mean{N_{\mathrm{ch}}^{\mathrm{acc}}}/\mean{N_{\mathrm{ch}}^{\mathrm{tot}}}$~\cite{ALICE:2012xnj}. Applying the identical $\mean{p}$-correction ($\mean{p} = 0.019\text{--}0.153$ across $0.2 \le \Delta\eta \le 1.6$), Fig.~\ref{fig:d_measure_alice}(a) confronts our (3+1)D dynamical calculations with the ALICE dataset. Dynamic (3+1)D lQCD evolution with realistic strongly coupled QGP charge diffusivity $2\pi T D_Q = 2.3$ and local pre-equilibrium pairing $\sigma_{0Q}^\eta = 0.50$ (solid red curve) threads through all eight experimental points with $\chi^2/N_{\mathrm{dof}} = 0.70$ [$D^{\mathrm{corr}}(0.2, 1.0, 1.6) = (3.57, 2.47, 2.21)$ versus ALICE $(3.58 \pm 0.05,\, 2.60 \pm 0.15,\, 2.30 \pm 0.21)$], improving to $\chi^2/N_{\mathrm{dof}} = 0.12$ [$D^{\mathrm{corr}}(1.6) = 2.36$] for global initial conservation ($\sigma_{0Q}^\eta \to \infty$).
+
+By contrast, doubling the diffusivity toward weakly coupled values [$2\pi T D_Q = 4.0$, dashed red curve in Fig.~\ref{fig:d_measure_alice}(a)] allows late crossover balancing pairs to diffuse out of the $|\tilde{\eta}| < \tilde{\eta}_{\mathrm{cut}}$ acceptance, eroding the QGP suppression and overshooting the data [$D^{\mathrm{corr}}(1.6) = 2.77$, $\chi^2/N_{\mathrm{dof}} = 5.37$; reaching $3.62$ at $2\pi T D_Q = 6.0$]. Evolving a pure hadron-gas susceptibility $\omega(T) \equiv \omega_{\mathrm{HG}} = 1.1$ on the exact same (3+1)D hydrodynamic background at $2\pi T D_Q = 2.3$ [dotted blue curve in Fig.~\ref{fig:d_measure_alice}(a)] likewise overshoots the ALICE measurement across all windows even when tight initial local conservation $\sigma_{0Q}^\eta = 0.50$ is enforced [$D^{\mathrm{corr}}(1.6) = 3.10$, $\chi^2/N_{\mathrm{dof}} = 21.4$; global initial conservation yields $3.46$, $\chi^2/N_{\mathrm{dof}} = 37.4$], because early $1/\tau^2$ Milne diffusion inevitably broadens $\sigma_{0Q}^\eta = 0.50$ to $\sigma_\eta \gtrsim 1.1$ by freeze-out.
+
+For upcoming high-precision LHC Run~2 measurements in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 5.02\ \mathrm{TeV}$, Fig.~\ref{fig:d_measure_alice}(b) shows predictions for the \emph{uncorrected} $D(\Delta\eta)$ ($0.2 < p_T < 5.0\ \mathrm{GeV}/c$) over an extended pseudorapidity range $0.2 \le \Delta\eta \le 4.8$, avoiding the systematic uncertainty between $D'$ and $D''$~\cite{Parra:2025prl}. Dynamically confirming the static insight of Ref.~\cite{Parra:2025prl}, the (3+1)D lQCD curve is remarkably insensitive to the initial pre-equilibrium conservation range---varying $\sigma_{0Q}^\eta$ from $0.50$ (solid red) to $\infty$ (dashed black) shifts $D(\Delta\eta)$ by $\le 0.19$ across the entire $0.2 \le \Delta\eta \le 4.8$ span---while remaining separated by $0.7\text{--}0.9$ units below the (3+1)D hadron-gas trajectory (dotted blue) throughout $1.0 \le \Delta\eta \le 3.0$.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/prl_charge_diffusivity_and_cms.pdf}
+    \caption{Dependence of $D^{\mathrm{corr}}(\Delta\eta = 1.6)$ in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ on dimensionless electric charge diffusivity $2\pi T D_Q$ compared with the ALICE $1\sigma$ band $2.30 \pm 0.21$~\cite{ALICE:2012xnj} for (3+1)D lQCD (local $\sigma_{0Q}^\eta = 0.5$ and global) versus hadron gas (a), and uncorrected $D(\Delta\eta)$ predictions for CMS Run~2 kinematics ($0.5 < p_T < 3.0\ \mathrm{GeV}/c$, $\Delta\eta \le 4.8$) at $\sqrt{s_{NN}} = 5.02\ \mathrm{TeV}$ (b).}
+    \label{fig:diffusivity_cms}
+\end{figure*}
+
+\paragraph{\bf Constraining QGP Electric Diffusivity.}
+Because the two-wave cancellation between $+\Delta X_Q$ and its late crossover balancing wave depends monotonically on how far charge diffuses during $\tau \sim 4\text{--}10\ \mathrm{fm}/c$, experimental $D(\Delta\eta)$ data directly constrain the QGP electric charge diffusivity $2\pi T D_Q$. Scanning $2\pi T D_Q \in [0.6, 6.0]$ in Fig.~\ref{fig:diffusivity_cms}(a) shows that matching the ALICE $0\text{--}5\%$ measurement $D^{\mathrm{corr}}(\Delta\eta = 1.6) = 2.30 \pm 0.21$ selects $2\pi T D_Q = 2.6^{+0.6}_{-0.7}$ for local initial conservation ($\sigma_{0Q}^\eta = 0.50$) and $2\pi T D_Q = 2.1^{+0.8}_{-0.9}$ for global conservation ($\sigma_{0Q}^\eta \to \infty$), whereas the hadron-gas curve only intersects the data band if diffusion is nearly frozen ($2\pi T D_Q \lesssim 1.0$). Remarkably, the extracted QGP diffusivity $2\pi T D_Q \simeq 2.1\text{--}2.6$ agrees quantitatively with first-principles lQCD Kubo-formula determinations $2\pi T D_Q \simeq 1.5\text{--}3.0$ across $1.2\,T_c \lesssim T \lesssim 2\,T_c$~\cite{Aarts:2014nba,Ding:2016hua}, as well as independent LHC charge-balance-function extractions~\cite{Pratt:2021balance}. Figure~\ref{fig:diffusivity_cms}(b) further provides uncorrected $D(\Delta\eta)$ predictions in the CMS Run~2 acceptance ($0.5 < p_T < 3.0\ \mathrm{GeV}/c$, up to $\Delta\eta = 4.8$), where restricting $p_T^{\min} = 0.5\ \mathrm{GeV}/c$ reduces single-particle acceptance $\mean{p}$ and keeps $D(\Delta\eta)$ cleanly resolved between $1.71$ ($2\pi T D_Q = 2.3$) and $2.11$ ($\omega_{\mathrm{HG}} = 1.1$) even at $\Delta\eta = 4.8$.
+
+\paragraph{\bf Conclusions.}
+Coupling causal Cattaneo electric-charge diffusion to (3+1)D causal viscous hydrodynamics resolves how fractional-charge QGP fluctuations survive a smooth QCD crossover without requiring early chemical decoupling of $\chi_2^Q(T)$. While $\omega_{\mathrm{lQCD}}(T)$ rises continuously to its hadronic equilibrium value at particlization, $1/\tau^2$ Milne geometric dilution traps the accompanying negative crossover balancing pairs inside the detector acceptance whenever $2\pi T D_Q \lesssim 3$. Confrontation with ALICE $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ data yields $\chi^2/N_{\mathrm{dof}} = 0.12\text{--}0.70$, rules out pure hadron-gas diffusion at realistic transport rates, and constrains QGP electric diffusivity to $2\pi T D_Q = 2.3^{+0.7}_{-0.6}$ in agreement with lattice QCD. Upcoming uncorrected $D(\Delta\eta)$ measurements across wide $\Delta\eta$ by ALICE and CMS in LHC Run~2 will provide a decisive test of both QGP charge survival and $2\pi T D_Q$.
+
+\bibliographystyle{apsrev4-2}
+\bibliography{references}
+
+\end{document}

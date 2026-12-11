@@ -1,0 +1,61 @@
+\documentclass[twocolumn,floatfix,superscriptaddress,nofootinbib,prl]{revtex4-2}
+
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+
+\newcommand{\mean}[1]{\langle #1 \rangle}
+\renewcommand{\theequation}{S\arabic{equation}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thesection}{S\arabic{section}}
+
+\begin{document}
+
+\title{Supplemental Material: Two-wave dynamical survival of quark-gluon plasma electric-charge fluctuations in (3+1)D relativistic hydrodynamics}
+
+\author{Oleh Savchuk}
+\email{savchuk@frib.msu.edu}
+\affiliation{International Research Laboratory on Nuclear Physics and Astrophysics, Michigan State University and CNRS, East Lansing, MI 48824, USA}
+
+\date{\today}
+
+\maketitle
+
+\section{Equivalence of Pratt and Kapusta--FDT Formulations and Freeze-Out Kinematics}
+\label{sec:kapusta_charge}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/supp_charge_pratt_vs_kapusta.pdf}
+    \caption{Comparison of $D^{\mathrm{corr}}(\Delta\eta)$ in $0\text{--}5\%$ $\mathrm{PbPb}$ collisions at $\sqrt{s_{NN}} = 2.76\ \mathrm{TeV}$ against ALICE data~\cite{ALICE:2012xnj} between the (3+1)D Pratt two-wave susceptibility-evolution calculation, the Kapusta--FDT stochastic Cattaneo formulation initialized with balanced $\mathbf{\Sigma}_Q(\tau_0)$, and Kapusta--FDT initialized from $\delta\Psi_Q(\tau_0) = 0$ at $2\pi T D_Q = 2.3$ (a), and comparison of dynamic lQCD evolution emitted at kinetic freeze-out ($T_{\mathrm{kin}} = 95\ \mathrm{MeV}$) versus chemical particlization ($T_{\mathrm{chem}} \approx 146\ \mathrm{MeV}$) and constant $\omega = 0.36$ QGP evolution (b).}
+    \label{fig:supp_pratt_kapusta}
+\end{figure*}
+
+In the stochastic Fluctuation-Dissipation Theorem (FDT) approach of Kapusta, M\"uller, Stephanov, and Torres-Rincon~\cite{Kapusta:2011gt,Kapusta:2014dja}, the causal Cattaneo current noise $\boldsymbol{\xi}_Q$ in Eq.~(2) of the main Letter has local rest-frame covariance $\mean{\xi_Q^{\hat{c}}(x_1)\xi_Q^{\hat{c}'}(x_2)} = \frac{2\kappa_Q}{\tau\gamma^2\tau_Q^2}\,\delta_{cc'}\delta(\tau_1-\tau_2)\delta^{(3)}(\mathbf{x}_1-\mathbf{x}_2)$ for orthonormal spatial tetrad components $\hat{c} \in \{\hat{x},\hat{y},\hat{\eta}\}$. For the four-component state $\Psi_Q = (\mathcal{Q} = \tau J_Q^{\hat{\tau}},\, j_Q^{\hat{x}},\, j_Q^{\hat{y}},\, j_Q^{\hat{\eta}})^T$, detailed balance between $-\partial_x(\tau j_Q^{\hat{x}}) - \partial_y(\tau j_Q^{\hat{y}}) - \partial_{\eta_s} j_Q^{\hat{\eta}}$ and $-(\kappa_Q/\gamma\tau_Q)(\partial_x,\partial_y,\tau^{-1}\partial_{\eta_s})(\mathcal{Q}/X_Q)$ renders the $4\times 4$ grand-canonical local equilibrium covariance
+\begin{equation}
+    \mathbf{\Sigma}_{Q,\mathrm{eq}}(\tau,\mathbf{x}) = \mathrm{diag}\!\left(X_Q(\tau,\mathbf{x}),\, \frac{\kappa_Q}{\tau\gamma\tau_Q},\, \frac{\kappa_Q}{\tau\gamma\tau_Q},\, \frac{\kappa_Q}{\tau\gamma\tau_Q}\right) \label{eq:sigma_eq_4x4}
+\end{equation}
+an exact stationary point of the linearized Cattaneo Lyapunov operator on a static medium. Integrating by parts along the expanding (3+1)D Milne background yields the exact identity
+\begin{align}
+    &\mathbf{G}_Q(\tau_f,\tau_0)\big[\mathbf{\Sigma}_{Q,\mathrm{eq}}(\tau_0) + \mathbf{C}_Q^0(\tau_0)\big]\mathbf{G}_Q^\dagger(\tau_f,\tau_0) \nonumber\\
+    &\quad + \int_{\tau_0}^{\tau_f}\!d\tau\,\mathbf{G}_Q(\tau_f,\tau)\,\mathbf{B}_Q\mathbf{Q}_{\mathrm{FDT}}\mathbf{B}_Q^T\,\mathbf{G}_Q^\dagger(\tau_f,\tau) \nonumber\\
+    &\qquad = \mathbf{\Sigma}_{Q,\mathrm{eq}}(\tau_f) + \mathbf{G}_Q(\tau_f,\tau_0)\mathbf{C}_Q^0(\tau_0)\mathbf{G}_Q^\dagger(\tau_f,\tau_0) \nonumber\\
+    &\quad\qquad - \int_{\tau_0}^{\tau_f}\!d\tau\,\mathbf{G}_Q(\tau_f,\tau)\,\dot{\mathbf{\Sigma}}_{Q,\mathrm{eq}}(\tau)\,\mathbf{G}_Q^\dagger(\tau_f,\tau). \label{eq:cattaneo_ibp}
+\end{align}
+
+Unlike two-particle momentum correlators $G_2(\Delta\eta,\Delta\phi)$---where $\mathbf{\Sigma}_{\mathrm{eq}}(\tau_f)$ must be explicitly subtracted to isolate distinct particle pairs---the net-charge variance $\kappa_2[Q^{\mathrm{acc}}]$ in Eq.~(6) of the main Letter folds the \emph{full} two-point correlator $\mathcal{C}_2^Q(\tau_f) = \mathbf{\Sigma}_{Q,\mathrm{eq}}^{QQ}(\tau_f) + C'_{QQ}(\tau_f)$ with smooth acceptance weights $p_{\mathrm{acc}}(\mathbf{x}) \in [0,1]$. Consequently, no ultraviolet self-pair subtraction is required in either formulation. As verified numerically in Fig.~\ref{fig:supp_pratt_kapusta}(a), the Pratt two-wave integral [right-hand side of Eq.~\eqref{eq:cattaneo_ibp}, solid red curve] and the balanced Kapusta--FDT stochastic integral [left-hand side of Eq.~\eqref{eq:cattaneo_ibp}, dashed black curve] agree to $\max |D_{\mathrm{Pratt}}^{\mathrm{corr}} - D_{\mathrm{Kapusta}}^{\mathrm{corr}}| = 0.016$ across all $\Delta\eta$. If one instead initializes the Kapusta--FDT evolution from vanishing initial fluctuations $\delta\Psi_Q(\tau_0) = 0$ [dotted blue curve in Fig.~\ref{fig:supp_pratt_kapusta}(a)], only dipole pairs generated dynamically by $\boldsymbol{\xi}_Q(\tau)$ for $\tau > \tau_0$ are present, underpredicting $D^{\mathrm{corr}}(1.6)$ by $\sim 0.11$ ($2.10$ versus $2.21$) because the diffused initial QGP wave $\mathbf{G}_Q[\mathbf{\Sigma}_{Q,\mathrm{eq}}(\tau_0)+\mathbf{C}_Q^0(\tau_0)]\mathbf{G}_Q^\dagger$ is omitted.
+
+Figure~\ref{fig:supp_pratt_kapusta}(b) illustrates the kinematic sensitivity of $p_{\mathrm{acc}}(\mathbf{x})$ to hadronic cooling after chemical particlization. Emitting hadrons directly at chemical particlization ($\mean{T_{\mathrm{chem}}}_s = 146\ \mathrm{MeV}$, $\mean{\beta_\perp} = 0.50$, dashed black curve) broadens thermal rapidity dispersion $\sigma_{y-\eta_s} \propto \sqrt{T/\gamma_\perp}$, diluting $\mean{p_{\mathrm{acc}}^2}/\mean{p_{\mathrm{acc}}}$ and shifting $D^{\mathrm{corr}}(1.6)$ upward to $2.59$. Incorporating adiabatic hadronic cooling to ALICE's measured kinetic freeze-out temperature $T_{\mathrm{kin}} = 95\ \mathrm{MeV}$ ($\mean{\beta_\perp} = 0.66$)~\cite{ALICE:2013mez,Parra:2025prl} collimates $\sigma_{y-\eta_s}$ and reproduces the ALICE measurement (solid red curve), while lying $0.30$ units above an idealized static $\omega(T) \equiv 0.36$ evolution (dotted blue curve) due to partial diffusive leakage during the early crossover stage.
+
+\section{Spectral Milne Tetrad Discretization and Backward Adjoint Solver}
+\label{sec:adjoint_charge}
+
+On the three-dimensional periodic grid $(N_x,N_y,N_\eta) = (32,32,48)$ spanning $(L_x,L_y,L_\eta) = (44,44,18)\ \mathrm{fm}^2$ ($N_\eta = 52$, $L_\eta = 20$ at $\sqrt{s_{NN}} = 5.02\ \mathrm{TeV}$) with $N_\tau = 161$ stretched proper-time steps $\tau_k = \tau_0 + (\tau_f-\tau_0)(k/160)^{3/2}$, spatial derivatives in $\partial_\tau\mathcal{Q} = -\partial_x(v_x\mathcal{Q}+\tau j_Q^{\hat{x}}) - \partial_y(v_y\mathcal{Q}+\tau j_Q^{\hat{y}}) - \partial_{\eta_s}(\tau^{-1}v_\eta\mathcal{Q}+j_Q^{\hat{\eta}})$ and skew-symmetric current advection are evaluated via 3D fast Fourier transforms with smooth eighth-order hyperviscous dealiasing. Stiff relaxation $-(\gamma\tau_Q)^{-1}\mathbf{j}_Q$ is integrated analytically using second-order Exponential Time Differencing (ETD2RK)~\cite{Cox:2002etd}, conserving total $4\pi$ electric charge $\int \mathcal{Q}\,d^3x$ to $<10^{-6}$. Outside the particlization isotherm ($T < 136\ \mathrm{MeV}$), $\kappa_Q$ vanishes smoothly while $X_Q(\epsilon)$ remains strictly positive, preventing vacuum-halo division stiffness.
+
+To enforce exact initial conservation $\sum_{\mathbf{x}_2} C_{QQ}^0(\mathbf{x}_1,\mathbf{x}_2;\tau_0) = -X_Q(\tau_0,\mathbf{x}_1)$ on an inhomogeneous (3+1)D fireball for arbitrary $(\sigma_0^\perp,\sigma_{0Q}^\eta)$, we construct $C_{QQ}^0(\mathbf{x}_1,\mathbf{x}_2) = -u(\mathbf{x}_1)W(\mathbf{x}_1,\mathbf{x}_2)u(\mathbf{x}_2)$ from a strictly non-negative real-space separable Gaussian kernel $W \ge 0$ via 12 Sinkhorn scaling updates $u \leftarrow [u X_Q(\tau_0)/(W u)]^{1/2}$, guaranteeing symmetry and negative-definiteness without sub-grid Fourier undershoots. Finally, for $K$ acceptance cuts $\tilde{\eta}_{\mathrm{cut}}^{(a)}$ with terminal weights $w_a(\mathbf{x}) = \Delta V\,p_{\mathrm{acc}}^{(a)}(\mathbf{x})$, we propagate $K$ discrete adjoint trajectories $g_a(\tau) = \mathbf{G}_Q^\dagger(\tau_f,\tau)(w_a,\mathbf{0})^T$ backward from $\tau_f \to \tau_0$ in $\mathcal{O}(1)$-step GPU memory via reverse-mode automatic differentiation, accumulating both the Pratt two-wave and Kapusta--FDT trapezoidal integrals simultaneously in $\sim 10\ \mathrm{s}$ on a single GPU with zero Monte Carlo sampling noise.
+
+\bibliographystyle{apsrev4-2}
+\bibliography{references}
+
+\end{document}
