@@ -31,6 +31,7 @@ from spectralhydro import (
     WB_LQCD_OMEGA_Q_DATA,
     TransportEOS,
     compute_3d_electric_charge_d_measure,
+    compute_two_gaussian_d_measure,
     evolve_nonlinear_background,
     optical_glauber_pbpb_3d,
 )
@@ -101,7 +102,12 @@ def run_276tev_investigation(eos_lhc: TransportEOS) -> dict:
         "hg_Dq2p3_loc": compute_3d_electric_charge_d_measure(**common, omega_mode="hg", two_pi_T_Dq=2.3, sigma0_q_eta=0.50, precomputed_acceptance=acc_276),
         "hg_Dq2p3_glob": compute_3d_electric_charge_d_measure(**common, omega_mode="hg", two_pi_T_Dq=2.3, sigma0_q_eta=100.0, sigma0_perp_fm=100.0, precomputed_acceptance=acc_276),
     }
-    return {"eta_cuts": eta_cuts, "scenarios": scenarios}
+    two_g = compute_two_gaussian_d_measure(
+        eos_lhc, bg_276[-1], 10.1, box_276, eta_cuts=eta_cuts, pt_window_gev=(0.20, 5.00),
+        omega_qgp=0.42, omega_hg=1.10, sigma_wide_eta=3.17, sigma_narrow_eta=0.52,
+        T_freezeout_cut=0.69, T_kin_mev=95.0, precomputed_acceptance=acc_276,
+    )
+    return {"eta_cuts": eta_cuts, "scenarios": scenarios, "two_gaussian": two_g}
 
 
 def run_502tev_predictions(eos_lhc: TransportEOS) -> dict:
@@ -165,8 +171,8 @@ def render_prl_d_measure_figure(res_276: dict, res_502: dict, out_paths: list[Pa
     )
     ax_a.plot(deta_276, sc276["lqcd_Dq2p3_loc"]["D_corr_pratt"], "-", color="red", lw=2.3,
               label=r"3+1D lQCD ($2\pi T D_Q = 2.3$)")
-    ax_a.plot(deta_276, sc276["lqcd_Dq4_loc"]["D_corr_pratt"], "--", color="red", lw=2.0,
-              label=r"3+1D lQCD ($2\pi T D_Q = 4.0$)")
+    ax_a.plot(deta_276, res_276["two_gaussian"]["D_corr_two_gauss"], "--", color="black", lw=2.0,
+              label=r"Two-Gaussian ($\sigma_1 = 3.2,\,\sigma_2 = 0.52$)")
     ax_a.plot(deta_276, sc276["hg_Dq2p3_loc"]["D_corr_pratt"], ":", color="blue", lw=2.35,
               label=r"3+1D HG ($\omega_{\mathrm{HG}} = 1.1$)")
     ax_a.set_xlim(0.0, 2.5)
@@ -245,6 +251,15 @@ def main() -> None:
             for k, v in res_502[grp].items()
         }
 
+    tg = res_276["two_gaussian"]
+    tg_8 = np.interp(alice_deta, tg["delta_eta"], tg["D_corr_two_gauss"])
+    summary["pbpb_276_0_5"]["two_gaussian_3p17_0p52"] = {
+        "chi2_per_ndof_all8": round(float(np.mean(((tg_8 - alice_val) / alice_err) ** 2)), 4),
+        "delta_eta": [round(float(x), 3) for x in tg["delta_eta"]],
+        "D_uncorr": [round(float(x), 4) for x in tg["D_two_gauss"]],
+        "D_corr": [round(float(x), 4) for x in tg["D_corr_two_gauss"]],
+    }
+
     root = Path(__file__).resolve().parents[1]
     json_path = root / "docs" / "figures" / "electric_charge_d_measure_results.json"
     json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -253,6 +268,8 @@ def main() -> None:
         root / "docs" / "figures" / "prl_electric_charge_d_measure.png",
         root / "paper" / "figures" / "prl_electric_charge_d_measure.png",
         root / "paper" / "figures" / "prl_electric_charge_d_measure.pdf",
+        root / "paper_charge" / "figures" / "prl_electric_charge_d_measure.png",
+        root / "paper_charge" / "figures" / "prl_electric_charge_d_measure.pdf",
     ])
     print(f"\nSaved results to {json_path} in {time.perf_counter() - t0:.1f} s.")
 

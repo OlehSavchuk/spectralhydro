@@ -484,3 +484,75 @@ def compute_3d_electric_charge_d_measure(
         "k2_kapusta": k2_kapusta,
         "acceptance_cache": (n4_3d, p_acc_4d),
     }
+
+
+
+def compute_two_gaussian_d_measure(
+    eos: TransportEOS,
+    phi_freezeout_3d: jax.Array,
+    tau_f: float,
+    box_lengths: tuple[float, float, float],
+    eta_cuts: np.ndarray | tuple[float, ...] = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.5),
+    pt_window_gev: tuple[float, float] = (0.20, 5.00),
+    omega_qgp: float = 0.42,
+    omega_hg: float = 1.10,
+    sigma_wide_eta: float = 3.17,
+    sigma_narrow_eta: float = 0.52,
+    gamma_q: float = 1.67,
+    T_freezeout_cut: float = 0.69,
+    T_kin_mev: float = 95.0,
+    precomputed_acceptance: tuple[np.ndarray, np.ndarray] | None = None,
+) -> dict[str, np.ndarray | float]:
+    """Analytic Two-Gaussian (wide QGP wave + narrow HRG/crossover wave) D(Delta eta) model.
+
+    Combines an early quark-gas balancing wave of weight omega_1 = omega_qgp and wide rapidity spread
+    sigma_1 = sigma_wide_eta with a late crossover/HRG wave of weight omega_2 = omega_hg - omega_qgp
+    and narrow spread sigma_2 = sigma_narrow_eta, so local freeze-out susceptibility equals omega_hg
+    while global 4pi charge conservation holds identically.
+    """
+    dtype = phi_freezeout_3d.dtype
+    nx, ny, neta = phi_freezeout_3d.shape[:3]
+    lx, ly, leta = box_lengths
+    dV = (lx / nx) * (ly / ny) * (leta / neta)
+    act_f = np.asarray(0.5 * (1.0 + jnp.tanh((eos.temperature(phi_freezeout_3d[..., 0]) - T_freezeout_cut) / 0.01)), dtype=np.float64)
+
+    if precomputed_acceptance is None:
+        ecuts_j = jnp.asarray(eta_cuts, dtype=dtype)
+        pt_lo, pt_hi = pt_window_gev[0] / HBARC_GEV_FM, pt_window_gev[1] / HBARC_GEV_FM
+        eta_3d = jnp.broadcast_to(jnp.linspace(-0.5 * leta, 0.5 * leta, neta, endpoint=False, dtype=dtype)[None, None, :], (nx, ny, neta))
+        n4_fl, nacc_fl = jax.lax.map(
+            lambda a: _cell_nch_total_and_accepted(eos, a[0], a[1], ecuts_j, pt_lo, pt_hi, (T_kin_mev * 1e-3) / HBARC_GEV_FM),
+            (phi_freezeout_3d.reshape(-1, 10), eta_3d.reshape(-1)), batch_size=512,
+        )
+        n4_3d = np.asarray(n4_fl.reshape(nx, ny, neta), dtype=np.float64)
+        p_acc_4d = np.clip(np.asarray(jnp.transpose(nacc_fl, (1, 0)).reshape(len(eta_cuts), nx, ny, neta), dtype=np.float64) / np.maximum(n4_3d[None, ...], 1e-14), 0.0, 1.0)
+    else:
+        n4_3d, p_acc_4d = precomputed_acceptance
+
+    n_cell = float(tau_f) * dV * act_f * n4_3d
+    N_tot = max(float(np.sum(n_cell)), 1e-12)
+    rho_eta = np.sum(n_cell, axis=(0, 1))
+    p_1d = np.sum(n_cell[None, ...] * p_acc_4d, axis=(1, 2)) / np.maximum(rho_eta[None, :], 1e-14)
+    mp = np.sum(rho_eta[None, :] * p_1d, axis=1) / N_tot
+    mp2 = np.sum(rho_eta[None, :] * (p_1d ** 2), axis=1) / N_tot
+    eta_1d = np.linspace(-0.5 * leta, 0.5 * leta, neta, endpoint=False, dtype=np.float64)
+
+    def pair_moment(sig_eta: float) -> np.ndarray:
+        if sig_eta < 1e-4:
+            return mp2
+        diff = eta_1d[:, None] - eta_1d[None, :]
+        diff = diff - leta * np.round(diff / leta)
+        K = np.ones((neta, neta), dtype=np.float64) if sig_eta > 50.0 else np.exp(-0.5 * (diff / sig_eta) ** 2)
+        u = np.sqrt(np.maximum(rho_eta, 0.0))
+        for _ in range(15):
+            u = np.where(rho_eta > 1e-12, np.sqrt(u * rho_eta / np.maximum(K @ u, 1e-30)), 0.0)
+        up = u[None, :] * p_1d
+        return np.sum(up * (up @ K), axis=1) / N_tot
+
+    w1, w2 = float(omega_qgp), float(omega_hg - omega_qgp)
+    D = 4.0 * (1.0 - (1.0 - omega_hg / gamma_q) * (mp2 / np.maximum(mp, 1e-12))
+               - (w1 / gamma_q) * (pair_moment(sigma_wide_eta) / np.maximum(mp, 1e-12))
+               - (w2 / gamma_q) * (pair_moment(sigma_narrow_eta) / np.maximum(mp, 1e-12)))
+    D_corr = 0.5 * ((D + 4.0 * mp) + D / np.maximum(1.0 - mp, 1e-6))
+    return {"eta_cut": np.asarray(eta_cuts, dtype=np.float64), "delta_eta": 2.0 * np.asarray(eta_cuts, dtype=np.float64),
+            "mean_p": mp, "D_two_gauss": D, "D_corr_two_gauss": D_corr}

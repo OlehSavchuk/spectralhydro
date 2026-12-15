@@ -71,6 +71,7 @@ from spectralhydro.charge_diffusion import (
     WB_LQCD_OMEGA_Q_DATA,
     adjoint_charge_diffusion_variances,
     compute_3d_electric_charge_d_measure,
+    compute_two_gaussian_d_measure,
     omega_q_profile,
 )
 from spectralhydro.star_auau import (
@@ -116,6 +117,7 @@ __all__ = [
     "compute_bjorken_step_propagators",
     "compute_initial_flux_tube_covariance",
     "compute_star_centrality_point",
+    "compute_two_gaussian_d_measure",
     "compute_two_particle_ridge_deta_dphi",
     "cooper_frye_cell_densities",
     "equilibrium_thermal_covariance",

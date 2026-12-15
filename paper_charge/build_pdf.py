@@ -56,6 +56,7 @@ def clean_math_expr(expr: str) -> str:
         inner, end_m = _extract_braced(m, idx_m + len(r"\mean"))
         m = m[:idx_m] + r"\langle " + inner + r" \rangle" + m[end_m:]
     m = m.replace(r"\Bigg[", "[").replace(r"\Bigg]", "]")
+    m = m.replace(r"\Bigg\{", r"\{").replace(r"\Bigg\}", r"\}")
     m = m.replace(r"\Big[", "[").replace(r"\Big]", "]")
     m = m.replace(r"\big[", "[").replace(r"\big]", "]")
     m = m.replace(r"\dots", r"\cdots")

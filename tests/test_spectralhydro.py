@@ -463,6 +463,15 @@ def test_3d_electric_charge_diffusion_and_d_measure():
     assert res_lqcd["D_corr_pratt"][0] > res_lqcd["D_corr_pratt"][1] > res_lqcd["D_corr_pratt"][2]
     assert np.max(np.abs(res_lqcd["D_pratt"] - res_lqcd["D_kapusta"])) < 0.08
 
+    # 3. Two-Gaussian limits: sigma_2 -> 0 recovers 1-Gauss QGP; sigma_2 == sigma_1 recovers 1-Gauss HRG
+    from spectralhydro import compute_two_gaussian_d_measure
+    g2_qgp_lim = compute_two_gaussian_d_measure(eos_q, bg[-1], 2.6, box, eta_cuts=(0.2, 0.5, 0.8), omega_qgp=0.42, omega_hg=1.10, sigma_wide_eta=2.5, sigma_narrow_eta=0.0, T_kin_mev=0.0, precomputed_acceptance=res_lqcd["acceptance_cache"])
+    g1_qgp_ref = compute_two_gaussian_d_measure(eos_q, bg[-1], 2.6, box, eta_cuts=(0.2, 0.5, 0.8), omega_qgp=0.42, omega_hg=0.42, sigma_wide_eta=2.5, sigma_narrow_eta=2.5, T_kin_mev=0.0, precomputed_acceptance=res_lqcd["acceptance_cache"])
+    g2_mid = compute_two_gaussian_d_measure(eos_q, bg[-1], 2.6, box, eta_cuts=(0.2, 0.5, 0.8), omega_qgp=0.42, omega_hg=1.10, sigma_wide_eta=2.5, sigma_narrow_eta=0.52, T_kin_mev=0.0, precomputed_acceptance=res_lqcd["acceptance_cache"])
+    g1_hrg_ref = compute_two_gaussian_d_measure(eos_q, bg[-1], 2.6, box, eta_cuts=(0.2, 0.5, 0.8), omega_qgp=1.10, omega_hg=1.10, sigma_wide_eta=2.5, sigma_narrow_eta=2.5, T_kin_mev=0.0, precomputed_acceptance=res_lqcd["acceptance_cache"])
+    assert np.allclose(g2_qgp_lim["D_two_gauss"], g1_qgp_ref["D_two_gauss"], atol=1e-12)
+    assert np.all((g1_qgp_ref["D_two_gauss"] < g2_mid["D_two_gauss"]) & (g2_mid["D_two_gauss"] < g1_hrg_ref["D_two_gauss"]))
+
 
 
 def test_forward_langevin_mc_matches_charge_backward_adjoint():
