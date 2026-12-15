@@ -1185,7 +1185,7 @@ def adjoint_savchuk_cooling_covariance_and_g0(
         step_cov_kap = (dt / dV) * jnp.einsum("kpa,pa,lpa->kl", h_kpa, q6_flat, h_kpa)
 
         _, vjp_step = jax.vjp(lambda dp: single_etd_step(dp, t0, t1, bg0, bg1), zero_single)
-        g_prev_batch = jax.vmap(lambda w: vjp_step(w)[0])(g_next_batch)
+        g_prev_batch = jax.lax.map(lambda w: vjp_step(w)[0], g_next_batch, batch_size=min(k_obs, 16))
         return (g_prev_batch, cov_sav_acc + step_cov_sav, cov_kap_acc + step_cov_kap), None
 
     rev_inputs = (

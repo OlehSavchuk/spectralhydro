@@ -462,3 +462,61 @@ def test_3d_electric_charge_diffusion_and_d_measure():
     assert 3.0 < res_lqcd["D_corr_pratt"][0] < 3.9
     assert res_lqcd["D_corr_pratt"][0] > res_lqcd["D_corr_pratt"][1] > res_lqcd["D_corr_pratt"][2]
     assert np.max(np.abs(res_lqcd["D_pratt"] - res_lqcd["D_kapusta"])) < 0.08
+
+
+
+def test_forward_langevin_mc_matches_charge_backward_adjoint():
+    """Verify backward-adjoint D(Delta eta) matches independent forward stochastic Cattaneo Langevin MC."""
+    import numpy as np
+    from spectralhydro import adjoint_charge_diffusion_variances
+    from spectralhydro.charge_diffusion import _charge_diffusion_rhs, _charge_transport_fields, _etd_phi12
+    from spectralhydro.inhomogeneous import make_spectral_wavenumbers_and_filter, spectral_filter_field
+
+    eos = TransportEOS.lattice_qcd(eta_over_s=0.22, eps_reg=0.22)
+    grid, box = (8, 8, 12), (32.0, 32.0, 10.0)
+    nx, ny, neta = grid
+    dV = (box[0] / nx) * (box[1] / ny) * (box[2] / neta)
+    gl = optical_glauber_pbpb_3d(2.8, grid, box, eos=eos, kappa_eps=60.0, eps_floor=0.24, nucleon_smearing_fm=1.6, dtype=jnp.float64)
+    taus = jnp.linspace(0.6, 2.4, 37, dtype=jnp.float64)
+    bg = evolve_nonlinear_background(eos, gl.phi_init, taus, box, False, True, 0.01)
+
+    eta_1d = jnp.linspace(-5.0, 5.0, neta, endpoint=False, dtype=jnp.float64)
+    w_obs = jnp.broadcast_to((dV * jnp.exp(-(eta_1d ** 2) / 0.8))[None, None, None, :], (1,) + grid)
+    _, cov_kap, g0_b = adjoint_charge_diffusion_variances(eos, bg, taus, w_obs, box, two_pi_T_Dq=2.3, c_tau_q=2.0, hypervisc_strength=0.01)
+
+    Xq0, _, _, tq0, kq0, gm0, _, _, _, _ = _charge_transport_fields(eos, bg[0], taus[0], 2.3, 2.0, 6.7, 1.67, 0.69, "lqcd", 0.36)
+    var_j0 = kq0 / (taus[0] * gm0 * tq0 * dV)
+    var_adj = float(jnp.sum((Xq0 / dV) * (g0_b[0, ..., 0] ** 2)) + jnp.sum(var_j0[..., None] * (g0_b[0, ..., 1:4] ** 2)) + cov_kap[0, 0])
+
+    kx, ky, keta, mask = make_spectral_wavenumbers_and_filter(grid, box, False, 0.01, jnp.float64)
+    n_ev = 1536
+    k1, k2, k3 = jax.random.split(jax.random.PRNGKey(77), 3)
+    psi0 = jnp.concatenate([
+        jax.random.normal(k1, (n_ev, nx, ny, neta, 1), dtype=jnp.float64) * jnp.sqrt(Xq0 / dV)[None, ..., None],
+        jax.random.normal(k2, (n_ev, nx, ny, neta, 3), dtype=jnp.float64) * jnp.sqrt(var_j0)[None, ..., None],
+    ], axis=-1)
+
+    def fstep(carry, sd):
+        ps, rk = carry
+        t0, t1, b0, b1 = sd
+        dt, tm, bm = t1 - t0, 0.5 * (t0 + t1), 0.5 * (b0 + b1)
+        rk, sk = jax.random.split(rk)
+        X0, _, _, tq0s, kq0s, gm0s, vx0, vy0, ve0, _ = _charge_transport_fields(eos, b0, t0, 2.3, 2.0, 6.7, 1.67, 0.69, "lqcd", 0.36)
+        X1, _, _, tq1s, kq1s, gm1s, vx1, vy1, ve1, _ = _charge_transport_fields(eos, b1, t1, 2.3, 2.0, 6.7, 1.67, 0.69, "lqcd", 0.36)
+        _, _, _, tqm, kqm, gmm, _, _, _, _ = _charge_transport_fields(eos, bm, tm, 2.3, 2.0, 6.7, 1.67, 0.69, "lqcd", 0.36)
+        D0 = jnp.stack([jnp.zeros_like(tq0s), 1.0 / (gm0s * tq0s), 1.0 / (gm0s * tq0s), 1.0 / (gm0s * tq0s)], axis=-1)
+        E, p1, p2 = _etd_phi12(D0 * dt)
+        def det(p):
+            N0 = _charge_diffusion_rhs(p, t0, X0, tq0s, kq0s, gm0s, vx0, vy0, ve0, kx, ky, keta, mask) + D0 * p
+            p_s = spectral_filter_field(E * p + dt * p1 * N0, mask)
+            N1 = _charge_diffusion_rhs(p_s, t1, X1, tq1s, kq1s, gm1s, vx1, vy1, ve1, kx, ky, keta, mask) + D0 * p_s
+            return spectral_filter_field(p_s + dt * p2 * (N1 - N0), mask)
+        vj = (2.0 * kqm * dt) / (tm * (gmm ** 2) * (tqm ** 2) * dV)
+        xi = jax.random.normal(sk, (n_ev, nx, ny, neta, 3), dtype=jnp.float64) * jnp.sqrt(vj)[None, ..., None]
+        nf = jax.vmap(lambda f: spectral_filter_field(f, mask))(jnp.concatenate([jnp.zeros((n_ev, nx, ny, neta, 1), dtype=jnp.float64), xi], axis=-1))
+        return (jax.vmap(det)(ps) + nf, rk), None
+
+    (psi_f, _), _ = jax.lax.scan(fstep, (psi0, k3), (taus[:-1], taus[1:], bg[:-1], bg[1:]))
+    wf = spectral_filter_field(w_obs[0], mask)
+    var_mc = float(np.var(np.asarray(jnp.sum(psi_f[..., 0] * wf[None, ...], axis=(1, 2, 3))), ddof=1))
+    assert abs(var_mc - var_adj) / var_adj < 0.08

@@ -66,7 +66,7 @@ Rather than storing dense four-point propagators $G_{AA'}(\mathbf{x}_1,\mathbf{x
     \mean{O_a O_b} &= \mean{\mathbf{g}_a(\tau_0), \mathbf{\Sigma}_{\mathrm{init}}(\tau_0)\,\mathbf{g}_b(\tau_0)} \nonumber\\
     &\quad + \int_{\tau_0}^{\tau_f}\!d\tau \int d^3x\,\mathbf{g}_a^T(\tau,\mathbf{x})\,\mathcal{Q}_{\mathrm{source}}(\Phi_0)\,\mathbf{g}_b(\tau,\mathbf{x}). \label{eq:master_adjoint}
 \end{align}
-Spectral spatial exponential convergence [Fig.~\ref{fig:supp_algorithm}(a)] reduces the required 3D grid size by three orders of magnitude relative to second-order finite differences, allowing each 3+1D centrality point to be evaluated with zero statistical noise in $\sim 5\text{--}50\ \mathrm{s}$ on a single GPU.
+Spectral spatial exponential convergence [Fig.~\ref{fig:supp_algorithm}(a)] reduces the required 3D grid size by three orders of magnitude relative to second-order finite differences, allowing each 3+1D centrality point on $(N_x,N_y,N_\eta) = (32,32,40)$ ($L_x = L_y = 44\ \mathrm{fm}$, $L_\eta = 14$, $N_\tau = 161$) to be evaluated with zero statistical noise in $\sim 5\text{--}50\ \mathrm{s}$ on a single GPU; promoting single- to double-precision arithmetic or refining to $(40,40,52)$ ($L_\eta = 16$, $N_\tau = 201$) alters the $0\text{--}5\%$ $G_2$ peak amplitude and widths $(\sigma_{\Delta\eta}^{\mathrm{2D}},\sigma_{\Delta\eta}^{\mathrm{1D}},\sigma_{\Delta\phi})$ by $<0.2\%$.
 
 \bibliographystyle{apsrev4-2}
 \bibliography{references}
