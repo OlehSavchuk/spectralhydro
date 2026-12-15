@@ -279,6 +279,12 @@ def build_pdf(tex_filename: str = "main.tex", out_filename: str = "main.pdf") ->
         r"\\textbf{\\emph{\1}} ",
         body,
     )
+    body = re.sub(
+        r"\\begin\{acknowledgments\}\s*(.*?)\s*\\end\{acknowledgments\}",
+        lambda m: r"\textbf{\emph{Acknowledgments.}} " + m.group(1).strip(),
+        body,
+        flags=re.S,
+    )
     appendix_pos = body.find(r"\appendix")
 
     # Pass 1: Collect citation order, section/appendix labels, figure labels, table labels, and equation labels

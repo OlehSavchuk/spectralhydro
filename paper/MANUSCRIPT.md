@@ -56,3 +56,9 @@ Initializing Kapusta–FDT noise from $\delta\Phi_0 = 0$ omits the negative pre-
 ![Supplemental Fig. S2: Spectral Convergence and 3+1D Milne Energy Conservation](../docs/figures/appendix_algorithm_verification.png)
 
 Demonstrates exponential spatial convergence of Fourier spectral collocation relative to 2nd- and 4th-order finite differences alongside quadratic $\mathcal{O}(\Delta\tau^2)$ convergence of 3+1D nonlinear Milne work-energy conservation.
+
+---
+
+## Acknowledgments & AI Usage Disclosure
+
+Generative AI tools (Google DeepMind Antigravity powered by Gemini) were used to assist with GPU spectral software implementation, automated verification testing, figure generation scripts, and manuscript drafting and editing. The author independently verified all analytical derivations, numerical calculations, experimental data comparisons, citations, and physical conclusions, and assumes full responsibility for the content of this Letter.
