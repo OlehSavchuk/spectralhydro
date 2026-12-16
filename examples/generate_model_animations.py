@@ -52,9 +52,20 @@ def propagate_linearized_trajectory_batch(
 ) -> jax.Array:
     """Propagate B perturbations forward around 3+1D background, returning full history (N_tau, B, Nx, Ny, Neta, 10)."""
     grid_shape = dphi_init_batch.shape[1:4]
-    kx, ky, keta, mask = make_spectral_wavenumbers_and_filter(
+    kx, ky, keta, _ = make_spectral_wavenumbers_and_filter(
         grid_shape, box_lengths, use_two_thirds_dealias=False,
         hypervisc_strength=hypervisc_strength, dtype=dphi_init_batch.dtype,
+    )
+    # SO(2)-isotropic radial transverse spectral filter to eliminate Cartesian sinc diffraction beams
+    nx, ny, neta = grid_shape
+    fx = jnp.abs(jnp.fft.fftfreq(nx)) * 2.0
+    fy = jnp.abs(jnp.fft.fftfreq(ny)) * 2.0
+    fe = jnp.abs(jnp.fft.rfftfreq(neta)) * 2.0
+    FX, FY, FE = jnp.meshgrid(fx, fy, fe, indexing="ij")
+    r_perp = jnp.sqrt(FX ** 2 + FY ** 2)
+    r_sq = FX ** 2 + FY ** 2 + FE ** 2
+    mask = jnp.exp(-36.0 * (r_perp ** 24) - 36.0 * (FE ** 24) - hypervisc_strength * (r_sq ** 3)).astype(
+        dphi_init_batch.dtype
     )
     bg_full = jnp.broadcast_to(bg_traj, (tau_grid.shape[0],) + grid_shape + (10,))
 
@@ -105,9 +116,9 @@ def build_greens_and_flux_tube_initials(
     eta = np.linspace(-0.5 * leta, 0.5 * leta, neta, endpoint=False)
     X, Y, ETA = np.meshgrid(x, y, eta, indexing="ij")
 
-    # [0] Off-center localized 3D energy + shear-stress impulse G(tau, tau_0; x, x_0)
+    # [0] Well-resolved off-center 3D energy + shear-stress impulse (sigma_r > 2 * dx -> zero Gibbs ringing)
     x0_pt, y0_pt, eta0_pt = 2.4, 0.0, 0.0
-    sig_r, sig_e = 0.85, 0.55
+    sig_r, sig_e = 1.42, 0.72
     g_spatial = np.exp(
         -0.5 * (((X - x0_pt) ** 2 + (Y - y0_pt) ** 2) / (sig_r ** 2) + ((ETA - eta0_pt) / sig_e) ** 2)
     )
@@ -128,7 +139,7 @@ def build_greens_and_flux_tube_initials(
     eta_centers = rng.uniform(-1.6, 1.6, size=n_tubes)
 
     flux_3d = np.zeros((nx, ny, neta), dtype=np.float64)
-    sig_ft_perp = 0.72  # fm (well-resolved Glasma/Glauber tube hotspot width)
+    sig_ft_perp = 1.05  # fm (well-resolved Glasma/Glauber tube hotspot width > 1.5 * dx)
     sig_ft_eta = 3.8    # longitudinal flux-tube coherence sigma_0^eta ~ 4
     for sgn, ixt, iyt, ec in zip(signs, ix_t, iy_t, eta_centers):
         xt = x[ixt] + rng.uniform(-0.25, 0.25)
@@ -157,8 +168,8 @@ def simulate_all_animation_data() -> dict:
         TransportEOS.lattice_qcd(eta_over_s=0.24, zeta_over_s_max=0.042, eps_reg=0.18),
         c_tau_pi=2.6,
     )
-    # High-res 3D grid for spatial Green's function & flux-tube field snapshots
-    grid_spatial = (44, 44, 40)
+    # High-res 64x64x48 3D grid (dx = dy = 0.6875 fm) for smooth, diffraction-free spatial snapshots
+    grid_spatial = (64, 64, 48)
     box_lhc = (44.0, 44.0, 14.0)
     u_grid = jnp.linspace(0.0, 1.0, 161, dtype=jnp.float32) ** 1.5
     taus = 0.42 + (10.1 - 0.42) * u_grid
@@ -373,14 +384,14 @@ def render_greens_function_animation(sim: dict, out_dir: Path) -> tuple[Path, Pa
             vn = np.clip(-norm_3d[neg_m], 0.16, 1.0)
             ax3d.scatter(
                 X3[neg_m], Y3[neg_m], E3[neg_m],
-                c="#1f5aa6", s=16.0 * vn, alpha=0.36, edgecolors="none", depthshade=True,
+                c="#1f5aa6", s=9.0 * vn, alpha=0.28, edgecolors="none", depthshade=True,
             )
         if np.any(pos_m):
             vp = np.clip(norm_3d[pos_m], 0.24, 1.0)
             ax3d.scatter(
                 X3[pos_m], Y3[pos_m], E3[pos_m],
                 c=vp, cmap="YlOrRd", vmin=0.1, vmax=1.0,
-                s=24.0 * vp, alpha=0.55, edgecolors="none", depthshade=True,
+                s=14.0 * vp, alpha=0.42, edgecolors="none", depthshade=True,
             )
         # Floor projection at eta_s = -4.5
         sl_xy = deps_3d[:, :, neta // 2] / amp
@@ -399,7 +410,7 @@ def render_greens_function_animation(sim: dict, out_dir: Path) -> tuple[Path, Pa
         T_mid = sim["T_bg_mev"][idx, :, :, neta // 2]
         if np.max(T_mid) > 150.0:
             ax2.contour(x, y, T_mid.T, levels=[150.0], colors="black", linewidths=1.1, linestyles="--")
-        st = 3
+        st = 5
         vx_s = sim["vx"][idx, ::st, ::st, neta // 2]
         vy_s = sim["vy"][idx, ::st, ::st, neta // 2]
         ax2.quiver(
@@ -449,6 +460,7 @@ def render_greens_function_animation(sim: dict, out_dir: Path) -> tuple[Path, Pa
     out_gif = out_dir / "anim_3d_greens_relaxation.gif"
     out_mp4 = out_dir / "anim_3d_greens_relaxation.mp4"
     save_frames_to_gif_and_mp4(pil_frames, out_gif, out_mp4, fps=12)
+    pil_frames[2].save(out_dir / "anim_3d_greens_relaxation_early.png")
     pil_frames[18].save(out_dir / "anim_3d_greens_relaxation_mid.png")
     pil_frames[-1].save(out_dir / "anim_3d_greens_relaxation_final.png")
     return out_gif, out_mp4
@@ -517,7 +529,7 @@ def render_flux_tube_to_pt_pt_animation(sim: dict, out_dir: Path) -> tuple[Path,
         T_mid = sim["T_bg_mev"][idx, :, :, neta // 2]
         if np.max(T_mid) > 150.0:
             ax1.contour(x, y, T_mid.T, levels=[150.0], colors="black", linewidths=1.15, linestyles="--")
-        st = 3
+        st = 5
         ax1.quiver(
             X2[::st, ::st], Y2[::st, ::st],
             sim["vx"][idx, ::st, ::st, neta // 2], sim["vy"][idx, ::st, ::st, neta // 2],
