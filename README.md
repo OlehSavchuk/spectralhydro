@@ -4,7 +4,17 @@
 
 `spectralhydro` is a JAX (`cuFFT` + `cuBLAS` + automatic differentiation) framework for studying **3+1D linearized causal relativistic viscous hydrodynamics (Israel-Stewart / DNMR)** with **thermal fluctuations**, **retarded space-time Green's functions** $G_{ab}(\mathbf{x}_1, \mathbf{x}_2; \tau_1, \tau_2)$, and **event-by-event Cooper-Frye hadron observables** in Milne coordinates $x^\mu = (\tau, x, y, \eta_s)$.
 
-> **Paper Draft:** An APS *Physical Review Letters* (`revtex4-2` `prl`) manuscript, compiled PDF, and browser-readable draft are included in [`paper/main.tex`](paper/main.tex), [`paper/main.pdf`](paper/main.pdf), and [`paper/MANUSCRIPT.md`](paper/MANUSCRIPT.md).
+> **Paper Drafts:** Two companion APS *Physical Review Letters* (`revtex4-2` `prl`) manuscripts and compiled PDFs are included in [`paper/`](paper/) (*Transverse momentum correlations and collective flow in (3+1)D fluctuating relativistic hydrodynamics*) and [`paper_charge/`](paper_charge/) (*Two-wave dynamical survival of quark-gluon plasma electric-charge fluctuations in (3+1)D relativistic hydrodynamics*).
+
+---
+
+## (3+1)D Model Animations: Color Flux Tubes $\to p_t\text{--}p_t$ Ridge & Causal Green's Function
+
+### From Early-Stage Color Flux Tubes to $p_t\text{--}p_t$ Ridge Correlations $G_2(\Delta\eta,\Delta\phi)$
+![Color Flux Tubes Morphing into pt-pt Ridge Correlations](docs/figures/anim_flux_tubes_to_pt_pt.gif)
+
+### (3+1)D Causal Israel-Stewart Green's Function: Stress Relaxation & Wavefront Spreading
+![3+1D Causal Israel-Stewart Green's Function Relaxation](docs/figures/anim_3d_greens_relaxation.gif)
 
 ---
 
